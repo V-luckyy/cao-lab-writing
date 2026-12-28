@@ -56,6 +56,9 @@
    - **Backward Search（查 References）**：找出反复被引用的基础模型与早期方法；
    - **Forward Search（查 Cited by）**：看后续工作新增了哪些约束、改进了哪些假设或提出了什么新算法。
 4. **追踪核心团队**：沿 `相关论文 → 作者 → 课题组 → 持续研究主线 → 合作网络` 找出 3 个左右长期产出该方向的稳定团队。
+   - **SMC 方向代表性种子学者参考**：`V. I. Utkin`, `L. Fridman`, `Xinghuo Yu`, `M. V. Basin`, `Weixin Zheng`, `Ligang Wu`, `Xinggang Yan`, `Xiaojie Su`
+   - **NCS（网络化控制系统）方向代表性种子学者参考**：`W. P. M. H. Heemels`, `E. Fridman`, `Qing-Long Han`, `Peng Shi`, `H. R. Karimi`, `Lixian Zhang`, `Ming Liu`
+   - *(以上学者仅作新生检索经典奠基与前沿工作的高效学术入口，检索时按相关性与时效性客观筛选。)*
 
 ### 第 7 步：建立三种视图的研究地图
 **严禁按论文编号整理流水账**（Paper 1 做了什么，Paper 2 做了什么），必须围绕**问题结构**组织研究地图：
@@ -100,3 +103,10 @@
 | **方法与推导（Method）** | 控制器/协议设计、定理推导与求解算法 |
 | **验证与结果（Simulation）** | 公平对照仿真与量化结果图表 |
 | **成文（Paper）** | 符合课题组规范的完整初稿 |
+
+### 选题价值与目标期刊定位双维判据（Novelty + Solid）
+
+评估一个选题是否具备冲击顶级期刊的潜力，从两个维度把关：
+1. **Novelty（创新性）**：优先瞄准「已有重要问题但现有方法解决不了」或「尚未充分研究的现实多约束耦合问题」（多维创新冲击顶刊 / IEEE Transactions，避免简单局部修补）；可从 *IEEE TAC*、*Automatica* 近期新问题中提炼切入思路。
+2. **Solid（扎实度）**：理论分析与方法设计具备足够深度（sufficient depth），而非轻易可做的平凡推广（extension is not too easy）。
+3. **顶刊侧重参考**：*IEEE TAC* 长文尤重理论扎实度与深度（solid），*Automatica* 极重核心思想与建模的新颖性（novel）。

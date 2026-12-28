@@ -22,19 +22,48 @@
 
 ## 2. Introduction 漏斗、挑战清单与贡献写法
 
-### 2.1 文献分类综述与动机锚定（统一现在完成时 + 被动为主）
-- **概括研究进展**：
+### 2.1 文献分类综述、同义替换与动机锚定（统一现在完成时 + 被动为主）
+- **引出研究热度与背景**：
+  - `... has received / gained / drawn / attracted considerable research interest / attention due to its successful application in both academia and industry.`
+  - `An ever-increasing / growing amount of research attention has been devoted to ...`
+  - `... has become an emerging research frontier in the past few decades.`
+  - `As such, ... technique has come into being for its distinctive advantages in dealing with ...` / `... serves as an ideal candidate for ...`
   - `To date, the analysis and synthesis issues have been investigated for systems experiencing various ... phenomena.`
   - `Up to now, the [方法] problems have been extensively investigated for a variety of systems, including [类别 1] [X], [类别 2] [Y], and [类别 3] [Z].`
+- **避免重复的同义多样性替换**：
+  - 系统与约束连接：`system with / under / subject to / experiencing / in the presence of ...`
+  - 采样发生动词：`sampling occurs / happens / undergoes ...`
+  - 状态/输出分量表述：`individual component of the state/output`、`different measurement components`、`the $i$th measurement component`
+  - 专用控制律：`dedicated SMC law` / `specified SMC law`
 - **指出具体研究缺口并显式标出动机**：
+  - `The assumption is, however, likely to be violated / ignored in the case of ...`
+  - `... is no longer applicable to ...` / `(*) distinguish themselves from (**) in ...`
+  - `... has received very little attention due mainly to the mathematical complexity.`
   - `Unfortunately, when it comes to the [关键约束 A] issue (especially [具体情形]), the corresponding results have been very few, let alone the investigation further complicated by [关键约束 B].`
+  - `Unfortunately, when it comes to [具体问题], some important issues still remain open.`
   - `As such, it is of both theoretical importance and practical significance to look into how [约束/现象] affects the overall control performance, which constitutes the first motivation of the current investigation.`
   - `Though the dynamics analysis for [领域] has been a rather active topic, the [具体问题] still remains less investigated, which constitutes another motivation for this article.`
+  - 衔接缺口与本文目标：`This article aims to narrow / shorten such a gap by dealing with ...`
 
-### 2.2 标志性「动机 → 三大挑战 → 三条贡献」衔接范式
+### 2.2 标志性「动机 → 三大挑战 → 三条贡献」与高阶难点句式
 适用于与高水平控制顶刊对齐的清晰论证接口：
 
-- **过渡与三大挑战（疑问句式，极利于审稿人抓住难点）**：
+- **多种自然过渡开场**：`Motivated by the above discussion,` / `Summarizing the above discussion,` / `Based on the above discussion,` / `In accordance with the aforementioned considerations,`
+- **从简单介词短语升级为高阶定语从句（突出技术难度）**：
+  - 普通写法：`... for discrete-time systems with [约束 1] and [约束 2].`
+  - 升级写法：`In this paper, we endeavor to devise a ... for a general class of discrete-time systems that encompasses the complexities brought from [约束 1] and [约束 2].` *(注：`endeavor to + v.`，而 `be devoted to + n./v.-ing`)*
+- **描述多因素耦合带来的数学难点（高频黄金句式）**：
+  - `Due to the intricate couplings among [因素 1，如 communication protocols], [因素 2，如 cyber-attacks], and [因素 3，如 state saturations], it is mathematically difficult to pin down the boundedness of ...`
+  - `With many kinds of [方法/规则] in hand, it is non-trivial to justify the proper one that facilitates the algorithm development and the subsequent performance assessment.` *(善用 `facilitates` 表达“便于”，用 `non-trivial` 克制表达“重要且不易”)*
+  - `It is worth noticing that the addressed problem is by no means straightforward due mainly to the technical challenges identified as follows: ...`
+  - `The fundamental difficulties encountered in ... lie in the following two aspects: ...`
+  - `A natural yet fundamental research topic is to develop ..., which is deemed to be a fairly challenging topic with the following essential difficulties: ...`
+- **网络约束、攻击与采样转时滞常用表述**：
+  - 采样转时滞：`By converting the sampling periods into bounded time-delays, the problem of ... amounts to solving the ... problem for a class of stochastic systems with multiple bounded time-delays.`
+  - 性能退化与发散：`A crucial issue is that the variation of sampling periods may drastically deteriorate the desired performance of the controlled system.` / `Such a phenomenon, if not properly considered, is likely to result in performance degradation or even algorithm divergence.`
+  - 通信减负：`In order to prevent data collisions and alleviate the communication overhead for the shared network with limited resources, ...`
+  - 攻击与概率建模：`The multiple attacks launched by adversaries, which take place in a random manner, ... hijack and falsify the measurement outputs (or control commands).` / `The random occurrences of ... are characterized by a series of Bernoulli-distributed stochastic variables with known probability distributions.` / `The occurrence of measurement outliers would pose serious threats to system reliability.`
+- **三大挑战（疑问句式，极利于审稿人抓住难点）**：
   > `Motivated by the above discussion, we aim to address the [控制问题] for a class of [系统] subject to [约束/攻击]. Along with its theoretical importance and practical significance, the addressed problem exhibits several fundamental challenges listed as follows:`
   > `1) How to characterize/model [约束与系统耦合] within a unified framework that facilitates subsequent analysis and synthesis?`
   > `2) How to design [控制器/触发/调度机制] to cope with [不确定性/攻击] and ensure [稳定性/可达性指标]?`
@@ -65,9 +94,10 @@
   > `Consider the system described by the following dynamics: ... where $x(T_k) \in \mathbb{R}^n$ is the system state; $u(T_k) \in \mathbb{R}^m$ is the control input with $m \le n$; $\mathcal{A}$, $\mathcal{B}$, and $\mathcal{D}$ are known matrices with appropriate dimensions; ...`
 - **常规前提融入正文**：
   > `In this article, the system state is assumed to be completely measurable.`
-- **引出新记号（使用 `\triangleq`）**：
+- **引出新记号（使用 `\triangleq`；避免反复只用 `define/denote`，可交替使用 `be put forward to describe`）**：
   > `Inspired by [X] and [Y], we define $\theta_j(T_k) \triangleq \frac{T_k - s_j^i}{\hbar}$, $s_j^i \le T_k < s_j^{i+1}$, where $\theta_j(T_k)$ takes values in $\mathbb{S}_j \triangleq \{0, 1, \ldots, N_j - 1\}$.`
   > `Without loss of generality, let $\Pi_j \triangleq [\pi_{(g_j+1)(h_j+1)}^{(j)}]_{N_j \times N_j}$ be the transition probability matrix of $\theta_j(T_k)$ with ...`
+  > `A [模型/变量 A] is put forward to describe [物理或随机现象].`
 
 ---
 
@@ -92,10 +122,15 @@
 
 ---
 
-## 5. Theorem / Proof / Corollary / Algorithm 衔接范式
+## 5. Main Results 开篇、Theorem / Proof / Corollary 与分情况讨论范式
 
-- **定理前引出目标**：
+- **Main Results 章节开篇总起（统一用将来时交代路线与难点）**：
+  > `In this section, we will first derive [前置稳定性/可达性条件], then design [控制器/调度律], and finally investigate [联合优化求解]. In doing so, we will deal with the following emerging difficulties: 1) ...; 2) ...; and 3) ...`
+- **定理前引出目标与求解表述**：
   > `In the following theorem, a sufficient condition is established to simultaneously ensure the MSEUB of the closed-loop system (XX) and the $\hat{\omega}$-reachability of the specified sliding surface $s(T_k) = 0$.`
+  > `The filters / controller gains are designed in terms of the solution to a set of linear matrix inequalities.`
+- **分情况讨论（Case 讨论与汇总）**：
+  > `We will discuss [问题/条件] in the following two cases. ... Summarizing the above two cases, it is obtained that ...`
 - **Theorem 主体骨架**：
   > `*Theorem K*: Consider system (1) with the sliding function (XX) and the sliding mode controller (XX). For given nonnegative scalars ..., suppose that there exist matrices $P_g > 0$, ... satisfying (XX), where ... Then, the closed-loop system (XX) is ... Furthermore, the controller gain is given by ...`
 - **Proof 回调编号与显式声明工具**：
@@ -112,6 +147,9 @@
   > `Fig. X. Simulation results of the closed-loop system. (a) State responses. (b) Illustration of ultimate boundedness. (c) Sliding variables and sliding domain. (d) Control input.`
 - **四步分析串联**：
   > `Fig. X(b) shows that the state trajectory enters and remains within the theoretical bound $\check{\varepsilon}$, confirming the MSEUB of the closed-loop system. Fig. X(c) exhibits the evolution of the sliding variable $s(T_k)$, which enters the sliding domain $[-0.0026, 0.0026]$ and stays inside thereafter. The control input is plotted in Fig. X(d), where the chattering arises from the switching term in (XX), an inherent feature of SMC.`
+- **仿真引入与实例验证收束**：
+  > `Finally, an illustrative example regarding the [具体物理对象，如 target tracking problem] is provided to verify the feasibility and effectiveness of the developed ... scheme.`
+  > `An application to [物理系统] is elaborated to verify the viability of the proposed ... scheme.`
 - **参数影响与对照实验 Case 结构**：
   > `To further investigate the impact of [关键参数/攻击强度] on closed-loop performance, simulation results under different parameter settings are compared as follows.`
   > `*Case 1*: Effect of attack occurrence probabilities $(\bar{\beta}_1, \bar{\beta}_2)$. Keeping the decay rate $\gamma$ and matrix $G$ identical, Figs. X–Y indicate that as attack probability increases, the chattering amplitude and ultimate bound increase from [数值 A] to [数值 B]; nevertheless, the proposed scheme maintains the required boundedness.`

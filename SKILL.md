@@ -51,7 +51,7 @@ description: >
 7. **假设极致精简**：默认常识直接写入正文句子，**不单独列 Assumption 模块**；仅当影响推导或定理定位时才单列假设，并交代其用途与局限。
 8. **实验分析走完四步**：`Observation（现象）→ Quantification（具体数据/幅度）→ Interpretation（机理归因）→ Theoretical Connection（呼应前文理论界）`，禁止只写一句 `"is effective"`。
 9. **时态统一、语态自然、表达克制**：全文基调一般现在时；文献综述全用现在完成时或全用一般过去时（禁止混用）；Conclusion 统一现在完成时或一般现在时/过去时；禁用第一人称单数 `I`；`We` 用于 `derive / obtain / compare / consider / design` 等动作，**分析类表述不用 `We analyze`**；禁用无量化证据的夸张词（`very excellent`, `perfectly solves`, `completely novel`, `significantly improves`），`novel` 不加程度副词；声称 `less conservative` 须附条件、可行域或对比证据。
-10. **缩写独立与 AI 边界**：摘要与正文视为独立模块，无论摘要是否定义，正文首次出现必须重新定义缩写；辅助润色严禁添加原文没有的技术事实、严禁擅自拔高结论强度、严禁堆砌空泛 AI 腔（如 `In the ever-evolving landscape of...`、`It is of paramount importance to...`、`This groundbreaking work...`）。
+10. **缩写独立、摘要纯文本与 AI 边界**：摘要应为纯文本（不放公式/引文号/图表号）、统一第三人称，摘要内仅在缩写出现 ≥2 次时定义；摘要与正文视为独立模块，无论摘要是否定义，正文首次出现必须重新定义缩写；辅助润色严禁添加原文没有的技术事实、严禁擅自拔高结论强度、严禁堆砌空泛 AI 腔（如 `In the ever-evolving landscape of...`、`It is of paramount importance to...`、`This groundbreaking work...`）。
 
 ---
 

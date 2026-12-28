@@ -19,8 +19,15 @@
 
 ## 2. 高频精准学术动词（替代空泛形容词）
 
-- **建构与定义**：`formulate`, `characterize`, `denote`, `define`, `establish`, `construct`, `convert into`
-- **分析与利用**：`investigate`, `examine`, `derive`, `utilize`, `employ`, `exploit`, `incorporate`, `facilitate`
+- **建构与定义**：`formulate`, `characterize`, `denote`, `define`, `establish`, `construct`, `devise`, `convert into`, `put forward`
+- **分析与利用**：`investigate`, `examine`, `derive`, `utilize`, `employ`, `exploit`, `incorporate`, `facilitate`, `elaborate`, `pin down`
 - **证明与保障**：`guarantee`, `ensure`, `attain`, `achieve`, `yield`, `imply`, `verify`, `validate`, `illustrate`, `confirm`
-- **对比与界定**：`reduce conservatism`, `relax the assumption`, `differ from`, `reduce to`（特例退化）, `outperform`（仅在给出量化指标或公平对比时使用）
-- **因果与递进**：`stem from`, `arise from`, `be attributed to`, `result in`, `lead to`, `therefore`, `accordingly`, `thus`, `moreover`, `furthermore`, `in contrast`
+- **对比与界定**：`reduce conservatism`, `relax the assumption`, `differ from`, `distinguish ... from`, `reduce to`（特例退化）, `outperform the former over ...`（仅在给出量化指标或公平对比时使用）
+- **因果与递进**：`stem from`, `arise from`, `be attributed to`, `give rise to`, `result in`, `lead to`, `therefore`, `accordingly`, `thus`, `hence`, `consequently`, `on this account`, `as such`, `moreover`, `furthermore`, `subsequently`, `in contrast`
+
+---
+
+## 3. 高频精准衔接短语与表达速查
+
+- **列举、范围与视角切换**：`to mention a few`（略举几例）、`but are not limited to`、`among others`（其中）、`apart from ...`（除……之外）、`on another research front`（在另一研究方向上）、`in this regard`（就这一点而言）、`an exception that needs to be mentioned`
+- **条件、机制与趋势**：`in the presence of`（在……存在下，与 `under / subject to` 同义）、`be prone to`（易于发生，如 `prone to failure`）、`be granted access to`（获得信道访问权）、`initiated by`（由……引发）、`with the aid / help of`、`for the purpose of`、`be capable of doing`、`at each instant / time step`、`avert frequent data transmission`、`restrain the negative influence from`、`lead to a combinatoric complexity explosion`、`long-standing`、`intuitively`、`undoubtedly`、`unfortunately`

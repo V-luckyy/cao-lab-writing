@@ -28,6 +28,7 @@ BANNED_HYPE = [
     (r"\bcompletely\s+solves?\b", "警惕绝对词 'completely'：请明确适用条件与假设边界"),
     (r"\bsignificantly\s+improves?\b", "警惕 'significantly improves'：必须补充真实量化对比数据或百分比"),
     (r"\bsignificant\s+advantages?\b", "警惕 'significant advantages'：请以具体指标、条件或对比数据支撑"),
+    (r"\bhuge\s+difficult(?:y|ies)\b", "禁用夸张词 'huge difficulty'：建议改为 'main difficulty' 或 'non-trivial challenge'"),
     (r"\bless\s+conservative\b", "提示 'less conservative'：请核对是否已附充分条件、可行域或对比仿真证据"),
 ]
 
@@ -50,6 +51,8 @@ STYLE_CHECKS = [
     (r"\bto\s+be\s+called\s+as\b", "冗余表达 'to be called as'：建议改为 'referred to as' 或 'called'"),
     (r"\bdifficultly\s+solved\b", "中式搭配 'difficultly solved'：建议改为 'difficult to solve'"),
     (r"\bliner\s+matrix\s+inequalit", "疑似拼写错误 'liner'：应为 'linear matrix inequalit...'"),
+    (r"\bconsiderable\s+(?:interests|methods|approaches|papers|works|results|studies|difficulties|challenges|problems|systems|schemes|algorithms)\b", "语法提示：'considerable' 仅修饰不可数名词（如 considerable interest/attention），不可修饰可数复数名词"),
+    (r"\ba\s+set\s+of\s+[a-z0-9-]+\s+(?:are|were|have)\b", "主谓一致提示：'a set of + 复数名词' 作主语时谓语动词通常用单数（is/was/has）"),
 ]
 
 LATEX_CHECKS = [
@@ -118,13 +121,46 @@ def scan_text(text: str, is_latex: bool) -> list[dict]:
                 "message": f"检测到 {bib_count} 条 \\bibitem；常规初稿建议 20–30 篇优质期刊文献（以目标期刊要求为准）",
             })
 
-    # 摘要与正文缩写独立性检查
+    # 摘要合规性检查（纯文本、第三人称、缩写频次及与正文独立性）
     m_abs = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", text, re.DOTALL | re.IGNORECASE)
     if m_abs:
         abs_text = m_abs.group(1)
         body_text = text[m_abs.end():]
+        if re.search(r"(?:\$[^$]+\$|\\\[|\\\(|\\begin\{equation)", abs_text):
+            findings.append({
+                "line": 0,
+                "category": "摘要规范",
+                "severity": "WARN",
+                "match": "math in abstract",
+                "message": "摘要中检测到数学公式/符号：摘要应保持纯文本自包含，尽量避免数学公式与符号",
+            })
+        if re.search(r"(?:\\cite\{|\[\d+\]|\bFigs?\.?\s*\d+|\bTables?\s*\d+)", abs_text):
+            findings.append({
+                "line": 0,
+                "category": "摘要规范",
+                "severity": "WARN",
+                "match": "cite/fig/table in abstract",
+                "message": "摘要中检测到引文序号或图表编号：摘要应自我完整，不放引文号与图表号",
+            })
+        if re.search(r"\b(?:we|our)\b", abs_text, re.IGNORECASE):
+            findings.append({
+                "line": 0,
+                "category": "摘要规范",
+                "severity": "INFO",
+                "match": "first person in abstract",
+                "message": "摘要中出现第一人称 (we/our)：建议统一使用第三人称（This article / This paper），不混用人称",
+            })
         abs_abbrs = set(re.findall(r"\(([A-Z]{2,8})\)", abs_text))
         for ab in sorted(abs_abbrs):
+            occ_in_abs = len(re.findall(rf"\b{re.escape(ab)}\b", abs_text))
+            if occ_in_abs < 2:
+                findings.append({
+                    "line": 0,
+                    "category": "摘要规范",
+                    "severity": "INFO",
+                    "match": ab,
+                    "message": f"摘要定义了缩写 ({ab}) 但后续在摘要中未再次使用（仅出现 {occ_in_abs} 次）：摘要中仅在出现 ≥2 次时才建议定义缩写",
+                })
             if f"({ab})" not in body_text and re.search(rf"\b{re.escape(ab)}\b", body_text):
                 findings.append({
                     "line": 0,
