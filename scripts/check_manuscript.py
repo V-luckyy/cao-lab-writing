@@ -69,8 +69,26 @@ PROPER_NOUN_CANON = {
     "young": None,  # 普通形容词冲突，跳过
 }
 
-# 常见英文标题/缩写不参与“缩写小写混用”误报
-IGNORED_ABBRS = {"AI", "ID", "OK", "VS", "II", "III", "IV", "VI", "VII", "VIII", "IX", "OR", "AND", "IN", "ON", "OF", "TO", "FOR", "AT", "BY", "AS", "IS", "IT", "NO", "SO"}
+# 常见英文标题/缩写/平台与占位符不参与缩写误报
+IGNORED_ABBRS = {
+    "AI", "ID", "OK", "VS", "II", "III", "IV", "VI", "VII", "VIII", "IX",
+    "OR", "AND", "IN", "ON", "OF", "TO", "FOR", "AT", "BY", "AS", "IS", "IT", "NO", "SO",
+    "MATH", "CMD", "FILE", "IDENT",
+    "MATLAB", "ROS", "ROS2", "CPU", "GPU", "PDF", "CSV", "JSON", "YAML", "URL", "API", "RGB", "IEEE", "IFAC", "GB",
+}
+
+# 中文缩写定义正则：支持「中文全称（English Full Name, ABBR）」「中文全称（ABBR）」「中文全称（ABBR，简短附注）」
+# 要求缩写至少含 2 个大写字母，避免误匹配 Gazebo/Ubuntu 等普通首字母大写英文词
+ZH_ABBR_DEF_RX = re.compile(
+    r"([\u4e00-\u9fff]{2,12})[（(]"
+    r"(?:(?:[A-Za-z0-9\-\s'/]+[,，]\s*)|(?:简称|缩写为?)\s*)?"
+    r"((?=(?:[a-z0-9\-]*[A-Z]){2})[A-Z][A-Za-z0-9\-]{1,7}s?)"
+    r"(?:\s*[,，、；;][^）)]{0,40})?[）)]"
+)
+
+EN_ABBR_DEF_RX = re.compile(
+    r"\b([A-Za-z][A-Za-z\-]+(?:\s+[A-Za-z][A-Za-z\-]+){1,4})\s*\(([A-Z][A-Za-z0-9\-]{1,7}s?)\)"
+)
 
 EN_ABBR_EXCEPTIONS = {"e.g.", "i.e.", "etc.", "et al.", "Fig.", "Figs.", "Eq.", "Eqs.", "Sec.", "Vol.", "No.", "pp.", "Ref.", "Refs.", "Thm.", "Def.", "vs.", "St.", "Dr.", "Prof.", "Mr.", "Ms.", "Ph.D.", "U.S."}
 
@@ -363,8 +381,55 @@ def scan_case_consistency(lines: list[str], skip_mask: list[bool], raw_hits: lis
             })
 
 
-def scan_full_form_after_abbr(text: str, lines: list[str], skip_mask: list[bool], raw_hits: list[dict], lang: str) -> None:
-    """检测正文定义「全拼 + (缩写)」之后，后续正文是否重复定义或再次写出了全拼。"""
+def extract_body_for_abbr_count(text: str) -> str:
+    """提取正文中读者可见内容用于统计缩写出现次数（剔除注释、摘要及 label/ref/cite/路径命令）。"""
+    no_comments = "\n".join(strip_comment(ln) for ln in text.splitlines())
+    no_abs = re.sub(
+        r"\\begin\{(?:abstract|cabstract|eabstract)\}.*?\\end\{(?:abstract|cabstract|eabstract)\}",
+        " ",
+        no_comments,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    cleaned = re.sub(
+        r"\\(?:cite|citep|citet|ref|eqref|label|includegraphics|url|href|path|input|include|subfile)\*?(?:\[[^\]]*\])?\{[^}]*\}",
+        " ",
+        no_abs,
+    )
+    return cleaned
+
+
+def count_abbr_occurrences(body_text: str, abbr: str) -> int:
+    """按非 ASCII 字母数字边界统计缩写在正文中的出现次数（兼容中英紧贴及末尾单复数 s）。"""
+    if abbr.endswith("s") and len(abbr) >= 3:
+        pat = rf"(?<![A-Za-z0-9_]){re.escape(abbr[:-1])}s?(?![A-Za-z0-9_])"
+    else:
+        pat = rf"(?<![A-Za-z0-9_]){re.escape(abbr)}s?(?![A-Za-z0-9_])"
+    return len(re.findall(pat, body_text))
+
+
+def is_valid_en_abbr_def(phrase: str, abbr: str) -> bool:
+    if abbr in IGNORED_ABBRS:
+        return False
+    p_words = [w for w in re.split(r"[\s\-]+", phrase) if w]
+    if len(p_words) < 2:
+        return False
+    p_inits = "".join(w[0].upper() for w in p_words)
+    a_clean = re.sub(r"[^A-Z]", "", abbr.upper())
+    if len(a_clean) < 2 or (p_inits[-1] != a_clean[-1] and not a_clean.startswith(p_inits[0])):
+        return False
+    matched_inits = sum(1 for ch in a_clean if ch in p_inits)
+    return matched_inits >= max(2, len(a_clean) - 1)
+
+
+def scan_full_form_after_abbr(
+    text: str,
+    lines: list[str],
+    skip_mask: list[bool],
+    raw_hits: list[dict],
+    lang: str,
+    check_unused_abbr: bool = True,
+) -> None:
+    """检测正文缩写重复定义、定义后从未使用（仅出现 1 次），以及英文定义后复用全拼。"""
     # 剔除摘要范围，避免把“摘要独立模块”里的正常定义误算进正文
     abs_ranges: list[tuple[int, int]] = []
     for m in re.finditer(r"\\begin\{(?:abstract|cabstract|eabstract)\}.*?\\end\{(?:abstract|cabstract|eabstract)\}", text, re.DOTALL | re.IGNORECASE):
@@ -375,36 +440,25 @@ def scan_full_form_after_abbr(text: str, lines: list[str], skip_mask: list[bool]
     def in_abstract(ln: int) -> bool:
         return any(s <= ln <= e for s, e in abs_ranges)
 
+    body_for_count = extract_body_for_abbr_count(text) if check_unused_abbr else ""
+
     if lang == "en":
         # 匹配英文定义："full multi word phrase (ABBR)"，限定 2~5 个词，避免把一整句话吞进来
         defs: dict[str, tuple[str, list[int]]] = {}
-        def_rx = re.compile(r"\b([A-Za-z][A-Za-z\-]+(?:\s+[A-Za-z][A-Za-z\-]+){1,4})\s*\(([A-Z][A-Za-z0-9\-]{1,7}s?)\)")
         for idx, line in enumerate(lines, 1):
             if skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
                 continue
             cleaned = strip_inline_math_and_cmds(strip_comment(line))
-            for m in def_rx.finditer(cleaned):
+            for m in EN_ABBR_DEF_RX.finditer(cleaned):
                 phrase, abbr = m.group(1).strip(), m.group(2).strip()
-                if abbr in IGNORED_ABBRS or abbr in ("MATH", "CMD"):
-                    continue
-                # 简单首字母合理性过滤：防止 "for example (SMC)" 误捕
-                p_words = [w for w in re.split(r"[\s\-]+", phrase) if w]
-                if len(p_words) < 2:
-                    continue
-                p_inits = "".join(w[0].upper() for w in p_words)
-                a_clean = re.sub(r"[^A-Z]", "", abbr.upper())
-                if len(a_clean) < 2 or p_inits[-1] != a_clean[-1] and not a_clean.startswith(p_inits[0]):
-                    continue
-                # 至少有一半缩写字母按序出现在词首
-                matched_inits = sum(1 for ch in a_clean if ch in p_inits)
-                if matched_inits < max(2, len(a_clean) - 1):
+                if not is_valid_en_abbr_def(phrase, abbr):
                     continue
                 if abbr in defs:
                     defs[abbr][1].append(idx)
                 else:
                     defs[abbr] = (phrase, [idx])
 
-        # 检查正文重复定义 & 定义后又重复出现全拼
+        # 检查正文重复定义、仅定义未使用 & 定义后又重复出现英文全拼
         for abbr, (phrase, def_lines) in defs.items():
             if len(def_lines) > 1:
                 raw_hits.append({
@@ -414,6 +468,15 @@ def scan_full_form_after_abbr(text: str, lines: list[str], skip_mask: list[bool]
                     "severity": "WARN",
                     "match": f"({abbr}) 定义于 {', '.join(f'L{n}' for n in def_lines[:4])}",
                     "message": f"缩写 ({abbr}) 在正文中被重复定义 {len(def_lines)} 次（摘要除外，正文通常只在首次出现时定义一次）",
+                })
+            if check_unused_abbr and count_abbr_occurrences(body_for_count, abbr) <= 1:
+                raw_hits.append({
+                    "rule_id": f"en_abbr_used_once_{abbr}",
+                    "line": def_lines[0],
+                    "category": "缩写定义未复用",
+                    "severity": "INFO",
+                    "match": f"{phrase} ({abbr}) 仅出现 1 次",
+                    "message": f"正文 L{def_lines[0]} 定义了缩写 ({abbr})，但后续正文未再使用，若不复用建议直接删去括注缩写",
                 })
             first_ln = def_lines[0]
             # 容忍连字符/空格差异及末尾单复数 s
@@ -442,20 +505,19 @@ def scan_full_form_after_abbr(text: str, lines: list[str], skip_mask: list[bool]
                     "message": f"正文 L{first_ln} 已定义缩写 ({abbr})，后文再次写出全拼「{phrase}」，建议统一使用缩写",
                 })
     else:
-        # 中文标准定义：「中文全称（English Full Name, ABBR）」或「中文全称（ABBR）」
+        # 中文标准定义：「中文全称（English Full Name, ABBR）」「中文全称（ABBR）」或带附注「中文全称（ABBR，附注）」
+        # 中文语境允许在概述/小结/复合术语中自然保留中文全称，因此不检查 zh_full_after_abbr，仅查重复定义与定义后未使用
         zh_defs: dict[str, tuple[str, list[int]]] = {}
-        zh_def_rx = re.compile(r"([\u4e00-\u9fff]{2,12})[（(](?:[A-Za-z0-9\-\s]+[,，]\s*)?([A-Z][A-Za-z0-9\-]{1,7}s?)[）)]")
         for idx, line in enumerate(lines, 1):
             if skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
                 continue
             cleaned = strip_inline_math_and_cmds(strip_comment(line))
-            for m in zh_def_rx.finditer(cleaned):
+            for m in ZH_ABBR_DEF_RX.finditer(cleaned):
                 zh_term, abbr = m.group(1), m.group(2)
-                if abbr in IGNORED_ABBRS or abbr in ("MATH", "CMD"):
+                if abbr in IGNORED_ABBRS:
                     continue
-                # 剔除前缀常见动词/介词（如 "提出了" / "采用了" / "针对" / "一种"）
                 zh_term = re.sub(r"^(?:了|一种|针对|考虑|基于|提出|采用|设计|研究|利用|使用|具有|引入|构建|在|为|对|和|与|及|的|是|而|该)", "", zh_term)
-                if len(zh_term) < 3:
+                if len(zh_term) < 2:
                     continue
                 if abbr in zh_defs:
                     zh_defs[abbr][1].append(idx)
@@ -472,29 +534,14 @@ def scan_full_form_after_abbr(text: str, lines: list[str], skip_mask: list[bool]
                     "match": f"{zh_term}({abbr}) 定义于 {', '.join(f'L{n}' for n in def_lines[:4])}",
                     "message": f"中文正文中缩写 ({abbr}) 被重复定义 {len(def_lines)} 次（摘要除外，建议正文仅在首次出现时定义一次）",
                 })
-            # 检测定义后后文是否再次单独写出同一中文全称（不含紧跟括号定义）
-            first_ln = def_lines[0]
-            reused_lines: list[int] = []
-            for idx, line in enumerate(lines, 1):
-                if idx <= first_ln or skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
-                    continue
-                cleaned = strip_inline_math_and_cmds(strip_comment(line))
-                for m in re.finditer(re.escape(zh_term), cleaned):
-                    after = cleaned[m.end():m.end() + 40]
-                    if re.match(rf"[（(][^）)]*{re.escape(abbr)}[）)]", after):
-                        continue
-                    reused_lines.append(idx)
-            if reused_lines:
-                uniq = sorted(set(reused_lines))
-                sample = ", ".join(f"L{n}" for n in uniq[:5])
-                more = f" 等共 {len(reused_lines)} 处" if len(uniq) > 5 or len(reused_lines) > len(uniq) else f"（共 {len(reused_lines)} 处）"
+            if check_unused_abbr and count_abbr_occurrences(body_for_count, abbr) <= 1:
                 raw_hits.append({
-                    "rule_id": f"zh_full_after_abbr_{abbr}",
-                    "line": uniq[0],
-                    "category": "缩写后复用全拼",
+                    "rule_id": f"zh_abbr_used_once_{abbr}",
+                    "line": def_lines[0],
+                    "category": "缩写定义未复用",
                     "severity": "INFO",
-                    "match": f"{zh_term}({abbr}) 定义于 L{first_ln}，后文又见于 {sample}{more}",
-                    "message": f"正文 L{first_ln} 已定义缩写 ({abbr})，后文再次写出全称「{zh_term}」，可核对是否统一使用缩写",
+                    "match": f"{zh_term}({abbr}) 仅出现 1 次",
+                    "message": f"正文 L{def_lines[0]} 定义了缩写 ({abbr})，但后续正文未再使用，若不复用建议直接写中文全称、删去括注缩写",
                 })
 
 
@@ -703,7 +750,13 @@ def aggregate_findings(raw_hits: list[dict], threshold: int = 3) -> list[dict]:
     return result
 
 
-def scan_text(text: str, is_latex: bool, lang: str, verbose: bool = False) -> tuple[str, list[dict]]:
+def scan_text(
+    text: str,
+    is_latex: bool,
+    lang: str,
+    verbose: bool = False,
+    check_unused_abbr: bool = True,
+) -> tuple[str, list[dict]]:
     effective_lang = detect_language(text) if lang == "auto" else lang
     lines = text.splitlines()
     skip_mask = strip_math_envs_mask(lines) if is_latex else [False] * len(lines)
@@ -714,7 +767,7 @@ def scan_text(text: str, is_latex: bool, lang: str, verbose: bool = False) -> tu
         scan_latex_structure(lines, raw_hits)
         scan_ref_and_cite_spacing(lines, skip_mask, raw_hits, effective_lang)
     scan_case_consistency(lines, skip_mask, raw_hits, effective_lang)
-    scan_full_form_after_abbr(text, lines, skip_mask, raw_hits, effective_lang)
+    scan_full_form_after_abbr(text, lines, skip_mask, raw_hits, effective_lang, check_unused_abbr=check_unused_abbr)
     if effective_lang == "zh":
         scan_chinese_form(text, lines, skip_mask, raw_hits)
     else:
@@ -784,6 +837,8 @@ def scan_cross_file_consistency(files: list[Path], lang: str) -> list[dict]:
     skip_mask = strip_math_envs_mask(full_lines)
     raw_hits: list[dict] = []
 
+    full_body_for_count = extract_body_for_abbr_count(full_text)
+
     if lang == "zh":
         for rule_id, t1, t2, msg in [
             ("cross_zh_markov", "马尔可夫", "马尔科夫", "跨章节混用「马尔可夫」与「马尔科夫」，请全篇统一"),
@@ -809,9 +864,8 @@ def scan_cross_file_consistency(files: list[Path], lang: str) -> list[dict]:
             if len(used) >= 2:
                 desc = " / ".join(f"{k}({v})" for k, v in used)
                 raw_hits.append({"rule_id": f"cross_zh_ref_{noun}", "line": 0, "category": "跨章引用格式", "severity": "INFO", "match": f"{noun}引用: {desc}", "message": f"全篇「{noun}」与引用命令之间的间距不统一（{desc}），建议全篇统一"})
-        # 跨章重复定义中文缩写
+        # 跨章重复定义中文缩写 + 全篇仅定义未使用检查
         abbr_locs: dict[str, list[str]] = defaultdict(list)
-        zh_def_rx = re.compile(r"[\u4e00-\u9fff]{2,12}[（(](?:[A-Za-z0-9\-\s]+[,，]\s*)?([A-Z][A-Za-z0-9\-]{1,7}s?)[）)]")
         for f in files:
             if f.name in ("main.tex",) or f.name.endswith(("abstract.tex", "denotation.tex")):
                 continue
@@ -821,9 +875,9 @@ def scan_cross_file_consistency(files: list[Path], lang: str) -> list[dict]:
                 if fmask[idx - 1] or is_heading_or_caption(line):
                     continue
                 cleaned = strip_inline_math_and_cmds(strip_comment(line))
-                for m in zh_def_rx.finditer(cleaned):
-                    ab = m.group(1)
-                    if ab not in IGNORED_ABBRS and ab not in ("MATH", "CMD"):
+                for m in ZH_ABBR_DEF_RX.finditer(cleaned):
+                    ab = m.group(2)
+                    if ab not in IGNORED_ABBRS:
                         abbr_locs[ab].append(f"{f.name}:L{idx}")
         for ab, locs in sorted(abbr_locs.items()):
             distinct_files = {loc.split(":")[0] for loc in locs}
@@ -835,6 +889,51 @@ def scan_cross_file_consistency(files: list[Path], lang: str) -> list[dict]:
                     "severity": "WARN",
                     "match": f"({ab}) -> {', '.join(locs[:5])}",
                     "message": f"缩写 ({ab}) 在多个章节中被重复定义（{', '.join(locs[:5])}）",
+                })
+            if count_abbr_occurrences(full_body_for_count, ab) <= 1:
+                raw_hits.append({
+                    "rule_id": f"cross_zh_abbr_used_once_{ab}",
+                    "line": 0,
+                    "category": "全篇缩写定义未复用",
+                    "severity": "INFO",
+                    "match": f"({ab}) 定义于 {locs[0]}，全篇正文仅出现 1 次",
+                    "message": f"缩写 ({ab}) 在 {locs[0]} 定义后全篇正文未再使用，若后续不复用建议直接写中文全称、删去括注缩写",
+                })
+    else:
+        # 英文多文件：跨章重复定义 + 全篇仅定义未使用检查
+        abbr_locs_en: dict[str, list[str]] = defaultdict(list)
+        for f in files:
+            if f.name in ("main.tex",) or f.name.endswith(("abstract.tex", "denotation.tex")):
+                continue
+            flines = f.read_text(encoding="utf-8", errors="ignore").splitlines()
+            fmask = strip_math_envs_mask(flines)
+            for idx, line in enumerate(flines, 1):
+                if fmask[idx - 1] or is_heading_or_caption(line):
+                    continue
+                cleaned = strip_inline_math_and_cmds(strip_comment(line))
+                for m in EN_ABBR_DEF_RX.finditer(cleaned):
+                    phrase, ab = m.group(1).strip(), m.group(2).strip()
+                    if is_valid_en_abbr_def(phrase, ab):
+                        abbr_locs_en[ab].append(f"{f.name}:L{idx}")
+        for ab, locs in sorted(abbr_locs_en.items()):
+            distinct_files = {loc.split(":")[0] for loc in locs}
+            if len(distinct_files) > 1:
+                raw_hits.append({
+                    "rule_id": f"cross_en_abbr_redef_{ab}",
+                    "line": 0,
+                    "category": "跨章缩写重复定义",
+                    "severity": "WARN",
+                    "match": f"({ab}) -> {', '.join(locs[:5])}",
+                    "message": f"缩写 ({ab}) 在多个章节中被重复定义（{', '.join(locs[:5])}）",
+                })
+            if count_abbr_occurrences(full_body_for_count, ab) <= 1:
+                raw_hits.append({
+                    "rule_id": f"cross_en_abbr_used_once_{ab}",
+                    "line": 0,
+                    "category": "全篇缩写定义未复用",
+                    "severity": "INFO",
+                    "match": f"({ab}) 定义于 {locs[0]}，全篇正文仅出现 1 次",
+                    "message": f"缩写 ({ab}) 在 {locs[0]} 定义后全篇正文未再使用，若不复用建议删去括注缩写",
                 })
     return aggregate_findings(raw_hits, threshold=3)
 
@@ -885,7 +984,7 @@ def main() -> int:
 
     for fp in files:
         ftxt = fp.read_text(encoding="utf-8", errors="ignore")
-        flang, ffindings = scan_text(ftxt, True, overall_lang, verbose=args.verbose)
+        flang, ffindings = scan_text(ftxt, True, overall_lang, verbose=args.verbose, check_unused_abbr=False)
         all_reports.append({"file": str(fp), "lang": flang, "count": len(ffindings), "findings": ffindings})
         total_items += len(ffindings)
 
