@@ -62,8 +62,8 @@ description: >
 收到 `.tex` / `.md` / `.txt` 稿件时，先运行内置纯标准库自检脚本：
 
 ```bash
-uv run scripts/check_manuscript.py <稿件路径> [--lang auto|en|zh] [--verbose] [--output report.json]
+uv run scripts/check_manuscript.py <稿件路径> [--lang auto|en|zh] [--verbose] [--no-follow] [--output report.json]
 ```
 
-- **脚本层（A 类确定性形式规则，同类 >3 处自动聚合防刷屏）**：仅检查不依赖上下文语义的客观形式错误——中英文标点双向误用与标点/公式/引用空格（如 `Fig.~\ref`、`\eqref` 双重括号、`\city` 拼错、`图\ref` 间距混用、未闭合 `$`）、专有名词与缩写/标题大小写一致性、全拼与缩写重复定义及定义后复用全拼、术语译名与「等/等人」混用、`\mathrm{diag}` / `--` / `\ldots` / LaTeX 空行拆句与换段、明确拼写/硬语法错、摘要夹带公式引文及缩写独立性。
+- **脚本层（A 类确定性形式规则，同类 >3 处自动聚合防刷屏，主入口 `.tex` 自动递归展开 `\input`/`\include`/`\subfile` 并做跨章一致性检查）**：仅检查不依赖上下文语义的客观形式错误——中英文标点双向误用与标点/公式/引用空格（如 `Fig.~\ref`、`\eqref` 双重括号、`\city` 拼错、`图\ref` 间距混用、未闭合 `$`）、专有名词与缩写/标题大小写一致性、全拼与缩写重复定义（含跨章）及定义后复用全拼、术语译名与「等/等人」混用、`\mathrm{diag}` / `--` / `\ldots` / LaTeX 空行拆句与换段、明确拼写/硬语法错、摘要夹带公式引文及缩写独立性。
 - **Agent 语义审稿层（B 类强语境规则）**：所有需结合上下文判断的问题——如 `=` 属于新定义还是推导赋值、程度词（如 `significantly` / `less conservative` / `显著降低`）是否紧跟量化证据、公式叙事连贯性、是否文献流水账、空泛 AI 腔、去翻译腔、Remark 实质信息与证明严谨性——必须由 Agent 结合对应语言的五维自查清单逐节通读完成，**不依赖脆弱正则**。

@@ -729,11 +729,122 @@ def scan_text(text: str, is_latex: bool, lang: str, verbose: bool = False) -> tu
     return effective_lang, aggregate_findings(raw_hits, threshold=3)
 
 
+def collect_tex_files(entry: Path) -> list[Path]:
+    """递归收集 LaTeX 主文件在 \\begin{document} 之后引入的正文子文件（防循环，跳过导言区）。"""
+    visited: set[Path] = set()
+    ordered: list[Path] = []
+    include_rx = re.compile(r"\\(?:input|include|subfile)\{([^}]+)\}")
+
+    def resolve_tex(base_dir: Path, target: str) -> Path | None:
+        t = target.strip()
+        cand = (base_dir / t).resolve()
+        if cand.is_file():
+            return cand
+        if not cand.suffix:
+            cand_tex = (base_dir / (t + ".tex")).resolve()
+            if cand_tex.is_file():
+                return cand_tex
+        return None
+
+    def walk(path: Path, is_root: bool) -> None:
+        rp = path.resolve()
+        if rp in visited or not rp.is_file():
+            return
+        visited.add(rp)
+        ordered.append(rp)
+        txt = rp.read_text(encoding="utf-8", errors="ignore")
+        # 主文件仅展开 \begin{document} 之后的正文子文件，跳过字体/宏包导言区
+        if is_root:
+            m_doc = re.search(r"\\begin\{document\}", txt)
+            if m_doc:
+                txt = txt[m_doc.end():]
+        for line in txt.splitlines():
+            code = strip_comment(line)
+            for m in include_rx.finditer(code):
+                child = resolve_tex(rp.parent, m.group(1))
+                if child is not None:
+                    walk(child, is_root=False)
+
+    walk(entry, is_root=True)
+    return ordered
+
+
+def scan_cross_file_consistency(files: list[Path], lang: str) -> list[dict]:
+    """多文件模式下的跨章节一致性检查（术语译名、等/等人、引用与公式间距、跨章重复定义缩写）。"""
+    merged_parts: list[str] = []
+    for f in files:
+        if f.name == "main.tex" or f.name.endswith(("abstract.tex", "denotation.tex")):
+            continue
+        merged_parts.append(f.read_text(encoding="utf-8", errors="ignore"))
+    if not merged_parts:
+        return []
+
+    full_text = "\n".join(merged_parts)
+    full_lines = full_text.splitlines()
+    skip_mask = strip_math_envs_mask(full_lines)
+    raw_hits: list[dict] = []
+
+    if lang == "zh":
+        for rule_id, t1, t2, msg in [
+            ("cross_zh_markov", "马尔可夫", "马尔科夫", "跨章节混用「马尔可夫」与「马尔科夫」，请全篇统一"),
+            ("cross_zh_lyapunov", "李雅普诺夫", "李亚普诺夫", "跨章节混用「李雅普诺夫」与「李亚普诺夫」，请全篇统一"),
+        ]:
+            c1, c2 = len(re.findall(t1, full_text)), len(re.findall(t2, full_text))
+            if c1 > 0 and c2 > 0:
+                raw_hits.append({"rule_id": rule_id, "line": 0, "category": "跨章术语统一", "severity": "WARN", "match": f"{t1}({c1}) vs {t2}({c2})", "message": msg})
+        c_dengren = len(re.findall(r"[A-Za-z]+\s*等人", full_text))
+        c_deng = len(re.findall(r"[A-Za-z]+\s*等(?!人)(?:提出|研究|设计|采用|针对|考虑|结合|构建|讨论|建立|对|在|于)", full_text))
+        if c_dengren > 0 and c_deng > 0:
+            raw_hits.append({"rule_id": "cross_zh_deng", "line": 0, "category": "跨章综述一致", "severity": "INFO", "match": f"等人({c_dengren}) vs 等({c_deng})", "message": "全篇综述同时出现「X 等人」与「X 等」，建议统一"})
+        for noun, cmd in [("图", r"\\ref\{"), ("表", r"\\ref\{"), ("式", r"\\eqref\{")]:
+            c_none = c_sp = c_tilde = 0
+            for idx, line in enumerate(full_lines, 1):
+                if skip_mask[idx - 1]:
+                    continue
+                code = strip_comment(line)
+                c_none += len(re.findall(noun + cmd, code))
+                c_sp += len(re.findall(noun + r" +" + cmd, code))
+                c_tilde += len(re.findall(noun + r"~" + cmd, code))
+            used = [(k, v) for k, v in [("无空格", c_none), ("普通空格", c_sp), ("~", c_tilde)] if v > 0]
+            if len(used) >= 2:
+                desc = " / ".join(f"{k}({v})" for k, v in used)
+                raw_hits.append({"rule_id": f"cross_zh_ref_{noun}", "line": 0, "category": "跨章引用格式", "severity": "INFO", "match": f"{noun}引用: {desc}", "message": f"全篇「{noun}」与引用命令之间的间距不统一（{desc}），建议全篇统一"})
+        # 跨章重复定义中文缩写
+        abbr_locs: dict[str, list[str]] = defaultdict(list)
+        zh_def_rx = re.compile(r"[\u4e00-\u9fff]{2,12}[（(](?:[A-Za-z0-9\-\s]+[,，]\s*)?([A-Z][A-Za-z0-9\-]{1,7}s?)[）)]")
+        for f in files:
+            if f.name in ("main.tex",) or f.name.endswith(("abstract.tex", "denotation.tex")):
+                continue
+            flines = f.read_text(encoding="utf-8", errors="ignore").splitlines()
+            fmask = strip_math_envs_mask(flines)
+            for idx, line in enumerate(flines, 1):
+                if fmask[idx - 1] or is_heading_or_caption(line):
+                    continue
+                cleaned = strip_inline_math_and_cmds(strip_comment(line))
+                for m in zh_def_rx.finditer(cleaned):
+                    ab = m.group(1)
+                    if ab not in IGNORED_ABBRS and ab not in ("MATH", "CMD"):
+                        abbr_locs[ab].append(f"{f.name}:L{idx}")
+        for ab, locs in sorted(abbr_locs.items()):
+            distinct_files = {loc.split(":")[0] for loc in locs}
+            if len(distinct_files) > 1:
+                raw_hits.append({
+                    "rule_id": f"cross_zh_abbr_redef_{ab}",
+                    "line": 0,
+                    "category": "跨章缩写重复定义",
+                    "severity": "WARN",
+                    "match": f"({ab}) -> {', '.join(locs[:5])}",
+                    "message": f"缩写 ({ab}) 在多个章节中被重复定义（{', '.join(locs[:5])}）",
+                })
+    return aggregate_findings(raw_hits, threshold=3)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="课题组中英文论文初稿「确定性形式」静态自检（自动聚合防刷屏）")
-    ap.add_argument("input", help="待检查的 .tex / .md / .txt 文件路径")
+    ap = argparse.ArgumentParser(description="课题组中英文论文初稿「确定性形式」静态自检（自动展开 \\input/\\include 与聚合防刷屏）")
+    ap.add_argument("input", help="待检查的 .tex / .md / .txt 文件路径（若为主入口文件将自动展开 \\input/\\include）")
     ap.add_argument("--lang", choices=["auto", "en", "zh"], default="auto", help="稿件语言（默认 auto 自动识别）")
     ap.add_argument("--verbose", action="store_true", help="展开显示全部命中行号（默认同类 >3 处自动聚合）")
+    ap.add_argument("--no-follow", action="store_true", help="不递归展开 \\input/\\include 子文件")
     ap.add_argument("--output", help="可选：将 JSON 检查结果写入指定文件")
     ap.add_argument("--latex", action="store_true", help="强制开启 LaTeX 规则检查（.tex 自动开启）")
     args = ap.parse_args()
@@ -745,21 +856,74 @@ def main() -> int:
 
     text = p.read_text(encoding="utf-8", errors="ignore")
     is_latex = args.latex or p.suffix.lower() == ".tex" or "\\begin{" in text
-    effective_lang, findings = scan_text(text, is_latex, args.lang, verbose=args.verbose)
+    files = collect_tex_files(p) if (is_latex and not args.no_follow) else [p.resolve()]
 
-    if args.output:
-        out_p = Path(args.output)
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(json.dumps({"file": str(p), "lang": effective_lang, "count": len(findings), "findings": findings}, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"OK: [{effective_lang}] 已写入 {len(findings)} 条检查结果至 {out_p}")
-    else:
-        if not findings:
+    # 单文件模式
+    if len(files) <= 1:
+        effective_lang, findings = scan_text(text, is_latex, args.lang, verbose=args.verbose)
+        if args.output:
+            out_p = Path(args.output)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps({"file": str(p), "lang": effective_lang, "count": len(findings), "findings": findings}, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"OK: [{effective_lang}] 已写入 {len(findings)} 条检查结果至 {out_p}")
+        elif not findings:
             print(f"PASS [{effective_lang}]: 未检测到确定性形式错误 ({p})")
         else:
             print(f"检测到 {len(findings)} 项确定性提示 [{effective_lang}] ({p}):")
             for f in findings:
                 loc = f"L{f['line']}" if f["line"] > 0 else "全文"
                 print(f"  [{f['severity']}] {loc} ({f['category']}) {f['match']!r} -> {f['message']}")
+        return 0
+
+    # 多文件递归模式：逐子文件扫描 + 跨章一致性汇总
+    all_reports = []
+    total_items = 0
+    overall_lang = args.lang
+    if overall_lang == "auto":
+        combined = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in files)
+        overall_lang = detect_language(combined)
+
+    for fp in files:
+        ftxt = fp.read_text(encoding="utf-8", errors="ignore")
+        flang, ffindings = scan_text(ftxt, True, overall_lang, verbose=args.verbose)
+        all_reports.append({"file": str(fp), "lang": flang, "count": len(ffindings), "findings": ffindings})
+        total_items += len(ffindings)
+
+    cross_findings = scan_cross_file_consistency(files, overall_lang)
+    total_items += len(cross_findings)
+
+    if args.output:
+        out_p = Path(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "entry": str(p),
+            "lang": overall_lang,
+            "files_scanned": len(files),
+            "total_count": total_items,
+            "reports": all_reports,
+            "cross_file_findings": cross_findings,
+        }
+        out_p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"OK: [{overall_lang}] 已递归扫描 {len(files)} 个文件，共写入 {total_items} 条检查结果至 {out_p}")
+    else:
+        print(f"已从 {p.name} 自动递归展开并扫描 {len(files)} 个文件 [{overall_lang}]：")
+        for rep in all_reports:
+            rel_display = rep["file"]
+            try:
+                rel_display = str(Path(rep["file"]).relative_to(p.resolve().parent))
+            except ValueError:
+                pass
+            if not rep["findings"]:
+                print(f"  PASS: {rel_display}")
+            else:
+                print(f"  [{rep['count']} 项] {rel_display}:")
+                for f in rep["findings"]:
+                    loc = f"L{f['line']}" if f["line"] > 0 else "全文"
+                    print(f"    [{f['severity']}] {loc} ({f['category']}) {f['match']!r} -> {f['message']}")
+        if cross_findings:
+            print(f"  [跨章节一致性: {len(cross_findings)} 项]:")
+            for f in cross_findings:
+                print(f"    [{f['severity']}] 全篇 ({f['category']}) {f['match']!r} -> {f['message']}")
     return 0
 
 

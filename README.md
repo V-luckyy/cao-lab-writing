@@ -70,6 +70,7 @@ cd /你的路径/cao-lab-writing && git pull
 
 ```bash
 python3 scripts/check_manuscript.py <你的稿件.tex/.md/.txt>
+# 传入 main.tex 会自动递归展开 \input/\include 并检查跨章一致性（加 --no-follow 可仅扫单文件）
 # 强制指定中文、展开全部行号并导出 JSON 报告：
 uv run scripts/check_manuscript.py <你的中文稿件.tex> --lang zh --verbose --output report.json
 ```
