@@ -407,18 +407,37 @@ def count_abbr_occurrences(body_text: str, abbr: str) -> int:
     return len(re.findall(pat, body_text))
 
 
-def is_valid_en_abbr_def(phrase: str, abbr: str) -> bool:
+def extract_en_abbr_phrase(raw_phrase: str, abbr: str) -> str | None:
+    """从 (ABBR) 前捕获的词串中精确截取与缩写首字母对齐的英文全拼，避免吞入前缀动词/冠词。"""
     if abbr in IGNORED_ABBRS:
-        return False
-    p_words = [w for w in re.split(r"[\s\-]+", phrase) if w]
-    if len(p_words) < 2:
-        return False
-    p_inits = "".join(w[0].upper() for w in p_words)
-    a_clean = re.sub(r"[^A-Z]", "", abbr.upper())
-    if len(a_clean) < 2 or (p_inits[-1] != a_clean[-1] and not a_clean.startswith(p_inits[0])):
-        return False
-    matched_inits = sum(1 for ch in a_clean if ch in p_inits)
-    return matched_inits >= max(2, len(a_clean) - 1)
+        return None
+    a_clean = re.sub(r"[^A-Z]", "", abbr[:-1] if abbr.endswith("s") and len(abbr) >= 3 else abbr)
+    if len(a_clean) < 2:
+        return None
+    # 按空格切分为词元，保留连字符复合词（如 multi-agent、event-triggered）
+    tokens = raw_phrase.split()
+    if len(tokens) < 1:
+        return None
+    # 从右向左寻找最短且首字母与缩写匹配良好的后缀
+    for start in range(len(tokens) - 1, -1, -1):
+        cand_tokens = tokens[start:]
+        sub_words = [w for t in cand_tokens for w in t.split("-") if w]
+        if len(sub_words) < len(a_clean):
+            continue
+        inits = "".join(w[0].upper() for w in sub_words)
+        if inits[0] != a_clean[0] or inits[-1] != a_clean[-1]:
+            continue
+        # 检查 a_clean 各字母是否按序出现在 inits 中
+        pos = 0
+        matched = 0
+        for ch in a_clean:
+            idx = inits.find(ch, pos)
+            if idx != -1:
+                matched += 1
+                pos = idx + 1
+        if matched == len(a_clean) and len(sub_words) <= len(a_clean) + 2:
+            return " ".join(cand_tokens)
+    return None
 
 
 def scan_full_form_after_abbr(
@@ -450,8 +469,9 @@ def scan_full_form_after_abbr(
                 continue
             cleaned = strip_inline_math_and_cmds(strip_comment(line))
             for m in EN_ABBR_DEF_RX.finditer(cleaned):
-                phrase, abbr = m.group(1).strip(), m.group(2).strip()
-                if not is_valid_en_abbr_def(phrase, abbr):
+                raw_phrase, abbr = m.group(1).strip(), m.group(2).strip()
+                phrase = extract_en_abbr_phrase(raw_phrase, abbr)
+                if not phrase:
                     continue
                 if abbr in defs:
                     defs[abbr][1].append(idx)
@@ -912,8 +932,8 @@ def scan_cross_file_consistency(files: list[Path], lang: str) -> list[dict]:
                     continue
                 cleaned = strip_inline_math_and_cmds(strip_comment(line))
                 for m in EN_ABBR_DEF_RX.finditer(cleaned):
-                    phrase, ab = m.group(1).strip(), m.group(2).strip()
-                    if is_valid_en_abbr_def(phrase, ab):
+                    raw_phrase, ab = m.group(1).strip(), m.group(2).strip()
+                    if extract_en_abbr_phrase(raw_phrase, ab):
                         abbr_locs_en[ab].append(f"{f.name}:L{idx}")
         for ab, locs in sorted(abbr_locs_en.items()):
             distinct_files = {loc.split(":")[0] for loc in locs}
