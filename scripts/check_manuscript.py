@@ -2,10 +2,11 @@
 """课题组中英文论文初稿「确定性形式」静态自检脚本（纯 Python 标准库，零外部依赖）。
 
 设计边界（薄脚本 + 厚语义审稿）：
-- 本脚本只负责 **A 类确定性形式规则**（不依赖上下文语义即可判对错的排版、拼写、标点、术语一致性与摘要结构硬约束），
-  所有同类命中自动聚合（默认折叠 >3 处的重复项，可用 --verbose 展开），确保高信噪比、防刷屏。
-- 凡依赖上下文语义的问题（如 `=` 是定义还是推导赋值、程度词是否有量化支撑、段落逻辑与翻译腔、文献是否流水账、
-  公式叙事是否连贯、Remark 是否有实质新信息），一律交由 Agent 结合 references/ 完成语义审稿，不写脆弱正则。
+- 本脚本只负责 **A 类确定性形式规则**（不依赖上下文语义即可判对错的标点、空格、引用排版、
+  拼写、硬语法、专有名词大小写一致性、全拼/缩写重复、术语一致性与摘要格式硬约束），
+  所有同类命中自动聚合（默认同类 >3 处折叠，可用 --verbose 展开），确保高信噪比、防刷屏。
+- 凡依赖上下文语义的问题（如 `=` 是定义还是赋值、程度词是否有量化支撑、段落逻辑与翻译腔、
+  是否文献流水账、公式叙事连贯性、Remark 是否有实质新信息），一律交由 Agent 结合 references/ 语义审稿。
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ EN_DETERMINISTIC_RULES = [
     ("en_a_set_of_plural", r"\ba\s+set\s+of\s+[a-z0-9-]+\s+(?:are|were|have)\b", "主谓一致", "INFO", "'a set of + 复数名词' 作主语时谓语通常用单数（is/was/has）"),
 ]
 
-# 中文 A 类确定性规则：(rule_id, regex, category, severity, message)
+# 中文 A 类确定性规则
 ZH_DETERMINISTIC_RULES = [
     ("zh_colloquial_hard", r"非常优秀|极其完美|十分出色|一下子就能", "口语/夸张硬错", "WARN", "禁用情绪化或口语表达，请改为客观严谨的学术表述"),
     ("zh_first_person_I", r"(?:我认为|我觉得|我提出|我设计|笔者认为|笔者觉得|我们觉得)", "人称硬规范", "WARN", "禁用第一人称单数或口语主语，请统一使用「本文」「本章」或客观表述"),
@@ -39,7 +40,39 @@ LATEX_DETERMINISTIC_RULES = [
     ("latex_diag_upright", r"(?<!\\mathrm\{)(?<!\\hbox\{)(?<!\\text\{)(?<!\\operatorname\{)\\diag\b|(?<!\\)(?<![A-Za-z])diag\s*\{", "LaTeX排版", "INFO", "对角矩阵 diag 应设为正体：建议 \\mathrm{diag}\\{...\\} 或 \\hbox{diag}\\{...\\}"),
     ("latex_range_dash", r"(?:Figs?\.~?\d+\s*-\s*\d+|\(\d+\)\s*-\s*\(\d+\)|\b(?:eqs?|equations?)\.?~?\(\d+\)\s*-\s*\(\d+\))", "LaTeX排版", "INFO", "编号范围疑似误用单横线 '-'：LaTeX 范围连接应使用双横线 '--'"),
     ("latex_comma_cdots", r",\s*\\cdots\s*,", "LaTeX排版", "INFO", "逗号分隔序列应使用偏下省略号 \\ldots 而非居中省略号 \\cdots"),
+    ("latex_double_eqref_paren", r"[\(（]\s*\\eqref\{[^}]+\}\s*[\)）]", "引用格式", "WARN", "\\eqref{} 自带括号，外层不要再套括号（改为直接写 \\eqref{...}）"),
+    ("latex_cite_typo", r"\\(?:city|citetyp|citte|erqef|eqrfe)\s*\{", "引用格式", "WARN", "疑似 LaTeX 引用命令拼写错误（如 \\city / \\citte / \\eqrfe）"),
 ]
+
+# 已知固定大小写专有名词（忽略大小写匹配后核查是否统一/误小写）
+PROPER_NOUN_CANON = {
+    "markov": "Markov",
+    "markovian": "Markovian",
+    "lyapunov": "Lyapunov",
+    "gaussian": "Gaussian",
+    "bernoulli": "Bernoulli",
+    "lagrange": "Lagrange",
+    "lagrangian": "Lagrangian",
+    "kalman": "Kalman",
+    "schur": "Schur",
+    "euclidean": "Euclidean",
+    "laplacian": "Laplacian",
+    "zeno": "Zeno",
+    "flexray": "FlexRay",
+    "simulink": "Simulink",
+    "gazebo": "Gazebo",
+    "matlab": "MATLAB",
+    "bayes": "Bayes",
+    "bayesian": "Bayesian",
+    "hilbert": "Hilbert",
+    "jensen": "Jensen",
+    "young": None,  # 普通形容词冲突，跳过
+}
+
+# 常见英文标题/缩写不参与“缩写小写混用”误报
+IGNORED_ABBRS = {"AI", "ID", "OK", "VS", "II", "III", "IV", "VI", "VII", "VIII", "IX", "OR", "AND", "IN", "ON", "OF", "TO", "FOR", "AT", "BY", "AS", "IS", "IT", "NO", "SO"}
+
+EN_ABBR_EXCEPTIONS = {"e.g.", "i.e.", "etc.", "et al.", "Fig.", "Figs.", "Eq.", "Eqs.", "Sec.", "Vol.", "No.", "pp.", "Ref.", "Refs.", "Thm.", "Def.", "vs.", "St.", "Dr.", "Prof.", "Mr.", "Ms.", "Ph.D.", "U.S."}
 
 
 def detect_language(text: str) -> str:
@@ -49,24 +82,66 @@ def detect_language(text: str) -> str:
     return "zh" if zh_chars >= 6 and zh_chars * 2 >= en_words else "en"
 
 
+def strip_comment(line: str) -> str:
+    """去除未被转义的 LaTeX 行尾注释 %..."""
+    out = []
+    i = 0
+    while i < len(line):
+        if line[i] == "%" and (i == 0 or line[i - 1] != "\\"):
+            break
+        out.append(line[i])
+        i += 1
+    return "".join(out)
+
+
 def strip_inline_math_and_cmds(line: str) -> str:
-    """剥离行内公式与常见 LaTeX 命令参数，避免中文标点检测误报。"""
+    """剥离行内公式、文件名与常见 LaTeX 命令参数，减少标点与大小写检测误报。"""
     s = re.sub(r"\$[^$]*\$", " MATH ", line)
+    s = re.sub(r"\\allowbreak\{\}", "", s)
+    s = re.sub(r"\\verb([^A-Za-z]).*?\1", " CMD ", s)
     s = re.sub(
-        r"\\(?:cite|citep|citet|ref|eqref|label|includegraphics|bicaption|caption|definecolor|newcommand|bibliographystyle|bibliography|documentclass)\*?(?:\[[^\]]*\])?\{[^}]*\}",
+        r"\\(?:cite|citep|citet|ref|eqref|label|includegraphics|bicaption|caption|definecolor|newcommand|bibliographystyle|bibliography|documentclass|url|href|path|texttt|fignote|tabnote)\*?(?:\[[^\]]*\])?\{[^}]*\}",
         " CMD ",
         s,
     )
+    # 剥离常见代码/文件名（如 gains_gazebo_detm.json、config.yaml）
+    s = re.sub(r"\b[A-Za-z0-9_\\\-]+\.(?:json|yaml|yml|py|tex|png|jpg|pdf|eps|csv|txt|md)\b", " FILE ", s)
+    s = re.sub(r"[A-Za-z0-9]+\\_[A-Za-z0-9_\\]+", " IDENT ", s)
     return s
 
 
-def add_regex_hits(lines: list[str], rules: list[tuple], raw_hits: list[dict], flags: int = 0) -> None:
+def strip_math_envs_mask(lines: list[str]) -> list[bool]:
+    """标记每一行是否位于行间公式/参考文献/代码块/表格环境中，避免误扫内部符号。"""
+    in_skip = False
+    skip_envs = {"equation", "equation*", "align", "align*", "gather", "gather*", "eqnarray", "eqnarray*", "thebibliography", "verbatim", "lstlisting", "minted"}
+    mask = []
+    for line in lines:
+        s = strip_comment(line)
+        begins = re.findall(r"\\begin\{([^}]+)\}", s)
+        ends = re.findall(r"\\end\{([^}]+)\}", s)
+        was_skip = in_skip
+        if any(b in skip_envs for b in begins):
+            in_skip = True
+        mask.append(was_skip or in_skip)
+        if any(e in skip_envs for e in ends):
+            in_skip = False
+    return mask
+
+
+def is_heading_or_caption(line: str) -> bool:
+    return bool(re.match(r"^\s*\\(?:chapter|section|subsection|subsubsection|paragraph|caption|bicaption|fignote|tabnote|title|ckeywords|keywords|ekeywords)\*?(?:\[|\{)", line))
+
+
+def add_regex_hits(lines: list[str], rules: list[tuple], raw_hits: list[dict], skip_mask: list[bool] | None = None, flags: int = 0) -> None:
     for rule_id, pat, category, severity, msg in rules:
         rx = re.compile(pat, flags)
         for idx, line in enumerate(lines, 1):
-            if line.lstrip().startswith("%"):
+            if skip_mask and skip_mask[idx - 1]:
                 continue
-            for m in rx.finditer(line):
+            code = strip_comment(line)
+            if not code.strip():
+                continue
+            for m in rx.finditer(code):
                 raw_hits.append({
                     "rule_id": rule_id,
                     "line": idx,
@@ -78,15 +153,16 @@ def add_regex_hits(lines: list[str], rules: list[tuple], raw_hits: list[dict], f
 
 
 def scan_latex_structure(lines: list[str], raw_hits: list[dict]) -> None:
-    """仅检查确定性的 LaTeX 源码结构排版问题（不猜测语义铺垫）。"""
+    """检查确定性的 LaTeX 源码结构排版问题（空行拆句、公式前空行、行内 $ 数量异常）。"""
     prev_blank = False
     prev_nonempty = ""
+    skip_mask = strip_math_envs_mask(lines)
+
     for idx, line in enumerate(lines, 1):
-        stripped = line.strip()
+        code = strip_comment(line)
+        stripped = code.strip()
         if not stripped:
             prev_blank = True
-            continue
-        if stripped.startswith("%"):
             continue
 
         is_display_eq = bool(re.match(r"^(?:\\begin\{(?:equation|align|gather|eqnarray)\*?\}|\$\$)", stripped))
@@ -111,13 +187,378 @@ def scan_latex_structure(lines: list[str], raw_hits: list[dict]) -> None:
                 "message": "行间公式前存在空行：LaTeX 会按换段处理，可能增大段距或导致分页时公式被孤立至页首（建议删空行或用 % 分隔）",
             })
 
+        # 单行未转义 $ 个数为奇数（非 $$）提示可能漏闭合
+        if not skip_mask[idx - 1] and "$$" not in stripped:
+            single_dollars = len(re.findall(r"(?<!\\)\$", stripped))
+            if single_dollars % 2 == 1:
+                raw_hits.append({
+                    "rule_id": "latex_unmatched_dollar",
+                    "line": idx,
+                    "category": "公式格式",
+                    "severity": "WARN",
+                    "match": stripped[:40],
+                    "message": "该行行内公式 '$' 数量为奇数，请核对是否存在未闭合或跨行断开的公式",
+                })
+
         prev_blank = False
         prev_nonempty = stripped
 
 
-def scan_english_form(text: str, lines: list[str], raw_hits: list[dict]) -> None:
-    add_regex_hits(lines, EN_DETERMINISTIC_RULES, raw_hits, flags=re.IGNORECASE)
+def scan_ref_and_cite_spacing(lines: list[str], skip_mask: list[bool], raw_hits: list[dict], lang: str) -> None:
+    """检查 \\ref / \\eqref / \\cite 引用前后的空格与风格一致性。"""
+    # 英文：Fig./Table/Section/Theorem/Lemma/Remark/Corollary 后接 \ref 应使用不可断行空格 ~
+    en_ref_labels = r"\b(?:Figs?|Tables?|Sections?|Secs?|Theorems?|Lemmas?|Remarks?|Corollary|Corollaries|Definitions?|Assumptions?|Algorithms?|Eqs?|Equations?)\.?"
+    for idx, line in enumerate(lines, 1):
+        if skip_mask[idx - 1]:
+            continue
+        code = strip_comment(line)
+        if not code.strip():
+            continue
 
+        # 英文单词紧贴 \cite{ 没有空格或 ~
+        for m in re.finditer(r"[A-Za-z0-9\)]\\cite[pt]?\{", code):
+            raw_hits.append({
+                "rule_id": "cite_missing_space",
+                "line": idx,
+                "category": "引用空格",
+                "severity": "INFO",
+                "match": m.group(0),
+                "message": "英文词/数字与 \\cite{} 之间缺少空格或不可断行空格 '~'",
+            })
+
+        # 英文引用词后用了普通空格或无空格（而非 ~）接 \ref
+        if lang == "en":
+            for m in re.finditer(en_ref_labels + r"(?: +|)\\ref\{", code):
+                raw_hits.append({
+                    "rule_id": "en_ref_use_tilde",
+                    "line": idx,
+                    "category": "引用空格",
+                    "severity": "INFO",
+                    "match": m.group(0),
+                    "message": "英文引用标签与 \\ref{} 之间建议使用不可断行空格 '~'（如 Fig.~\\ref{...}），避免行尾断行",
+                })
+
+        # \cite{...} 内多条文献逗号后建议一致空格（只抓明确缺空格但先不做硬要求，仅抓 \ref 与前词无空格且非中文）
+        # 标点后紧接 \cite{} 在英文中常见但不规范（如 "methods. \cite{1}"）
+        for m in re.finditer(r"[,.;:]\s*\\cite[pt]?\{", code):
+            if lang == "en":
+                raw_hits.append({
+                    "rule_id": "en_cite_after_punct",
+                    "line": idx,
+                    "category": "引用位置",
+                    "severity": "INFO",
+                    "match": m.group(0),
+                    "message": "英文文献引用 \\cite{} 通常置于句末标点之前（如 methods \\cite{1}.）",
+                })
+
+    # 全文级混用检查（如 中文「图\ref」「图 \ref」「图~\ref」和「式\eqref」「式 \eqref」「式~\eqref」）
+    for noun, cmd in [("图", r"\\ref\{"), ("表", r"\\ref\{"), ("式", r"\\eqref\{")]:
+        c_none = c_sp = c_tilde = 0
+        for idx, line in enumerate(lines, 1):
+            if skip_mask[idx - 1]:
+                continue
+            code = strip_comment(line)
+            c_none += len(re.findall(noun + cmd, code))
+            c_sp += len(re.findall(noun + r" +" + cmd, code))
+            c_tilde += len(re.findall(noun + r"~" + cmd, code))
+        used = [(k, v) for k, v in [("无空格", c_none), ("普通空格", c_sp), ("~", c_tilde)] if v > 0]
+        if len(used) >= 2:
+            desc = " / ".join(f"{k}({v})" for k, v in used)
+            raw_hits.append({
+                "rule_id": f"zh_ref_spacing_mix_{noun}",
+                "line": 0,
+                "category": "引用格式统一",
+                "severity": "INFO",
+                "match": f"{noun}引用: {desc}",
+                "message": f"全文「{noun}」与交叉引用命令之间的间距不统一（{desc}），建议统一为一种（推荐 '~' 或无空格）",
+            })
+
+
+def scan_case_consistency(lines: list[str], skip_mask: list[bool], raw_hits: list[dict], lang: str) -> None:
+    """检查专有名词大小写误写、同词大小写混用及节标题大小写风格一致性。"""
+    # 1. 已知专有名词误小写（排除 LaTeX 命令与 \label/\ref/\cite 参数）
+    for idx, line in enumerate(lines, 1):
+        if skip_mask[idx - 1]:
+            continue
+        code = strip_comment(line)
+        cleaned = strip_inline_math_and_cmds(code)
+        for m in re.finditer(r"\b([A-Za-z]+)\b", cleaned):
+            word = m.group(1)
+            lw = word.lower()
+            if lw in PROPER_NOUN_CANON and PROPER_NOUN_CANON[lw] is not None:
+                canon = PROPER_NOUN_CANON[lw]
+                if word != canon:
+                    raw_hits.append({
+                        "rule_id": f"case_proper_{lw}",
+                        "line": idx,
+                        "category": "大小写规范",
+                        "severity": "WARN",
+                        "match": f"{word} (应为 {canon})",
+                        "message": f"专有名词大小写不规范：'{word}' 应写作 '{canon}'",
+                    })
+
+    # 2. 英文多词固定术语或非句首大写词与小写混用（跳过标题/公式/参考文献）
+    if lang == "en":
+        term_forms: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+        for idx, line in enumerate(lines, 1):
+            if skip_mask[idx - 1] or is_heading_or_caption(line):
+                continue
+            code = strip_comment(line)
+            cleaned = strip_inline_math_and_cmds(code)
+            # 检测大写缩写 vs 全小写/首字母大写混用（仅针对 >=3 字母全大写且已在文中出现的术语）
+            for m in re.finditer(r"\b([A-Z]{3,8})\b", cleaned):
+                ab = m.group(1)
+                if ab in IGNORED_ABBRS or ab.lower() == "cmd" or ab == "MATH":
+                    continue
+                term_forms[ab.lower()][ab].append(idx)
+        for lw, forms in list(term_forms.items()):
+            # 检查正文里是否有同拼写的小写或混合形态（仅当存在全大写形式时）
+            pat = re.compile(rf"\b{re.escape(lw)}\b", re.IGNORECASE)
+            for idx, line in enumerate(lines, 1):
+                if skip_mask[idx - 1] or is_heading_or_caption(line):
+                    continue
+                cleaned = strip_inline_math_and_cmds(strip_comment(line))
+                for m in pat.finditer(cleaned):
+                    w = m.group(0)
+                    if w != lw.upper():
+                        term_forms[lw][w].append(idx)
+            if len(forms) >= 2:
+                # 排除正常的复数或完全无关单词，仅保留确有大小写差异的组合
+                summary = ", ".join(f"{k}({len(v)})" for k, v in sorted(forms.items()))
+                first_ln = min(v[0] for v in forms.values())
+                raw_hits.append({
+                    "rule_id": f"case_abbr_mix_{lw}",
+                    "line": first_ln,
+                    "category": "大小写统一",
+                    "severity": "INFO",
+                    "match": summary,
+                    "message": f"同一术语/缩写大小写形式混用：{summary}，请核对全文统一",
+                })
+
+        # 3. 英文小节标题（\section / \subsection）大小写风格一致性（Title Case vs Sentence case）
+        sec_title_case: list[int] = []
+        sec_sentence_case: list[int] = []
+        minor = {"a", "an", "the", "of", "in", "on", "at", "for", "with", "via", "to", "and", "or", "by", "from", "under", "over", "as"}
+        for idx, line in enumerate(lines, 1):
+            m = re.match(r"^\s*\\(?:section|subsection)\*?\{([^}]+)\}", strip_comment(line))
+            if not m:
+                continue
+            words = [w for w in re.findall(r"[A-Za-z]+", m.group(1)) if w.lower() not in minor]
+            if len(words) < 3:
+                continue
+            content_rest = words[1:]
+            upper_ratio = sum(1 for w in content_rest if w[0].isupper()) / len(content_rest)
+            if upper_ratio >= 0.8:
+                sec_title_case.append(idx)
+            elif upper_ratio == 0.0:
+                sec_sentence_case.append(idx)
+        if sec_title_case and sec_sentence_case:
+            raw_hits.append({
+                "rule_id": "en_heading_case_mix",
+                "line": min(sec_title_case + sec_sentence_case),
+                "category": "标题大小写一致",
+                "severity": "INFO",
+                "match": f"TitleCase({len(sec_title_case)}) vs SentenceCase({len(sec_sentence_case)})",
+                "message": "小节标题混用了 Title Case（实词首字母大写）与 Sentence case（仅首词大写），请全文统一",
+            })
+
+
+def scan_full_form_after_abbr(text: str, lines: list[str], skip_mask: list[bool], raw_hits: list[dict], lang: str) -> None:
+    """检测正文定义「全拼 + (缩写)」之后，后续正文是否重复定义或再次写出了全拼。"""
+    # 剔除摘要范围，避免把“摘要独立模块”里的正常定义误算进正文
+    abs_ranges: list[tuple[int, int]] = []
+    for m in re.finditer(r"\\begin\{(?:abstract|cabstract|eabstract)\}.*?\\end\{(?:abstract|cabstract|eabstract)\}", text, re.DOTALL | re.IGNORECASE):
+        s_ln = text[:m.start()].count("\n") + 1
+        e_ln = text[:m.end()].count("\n") + 1
+        abs_ranges.append((s_ln, e_ln))
+
+    def in_abstract(ln: int) -> bool:
+        return any(s <= ln <= e for s, e in abs_ranges)
+
+    if lang == "en":
+        # 匹配英文定义："full multi word phrase (ABBR)"，限定 2~5 个词，避免把一整句话吞进来
+        defs: dict[str, tuple[str, list[int]]] = {}
+        def_rx = re.compile(r"\b([A-Za-z][A-Za-z\-]+(?:\s+[A-Za-z][A-Za-z\-]+){1,4})\s*\(([A-Z][A-Za-z0-9\-]{1,7}s?)\)")
+        for idx, line in enumerate(lines, 1):
+            if skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
+                continue
+            cleaned = strip_inline_math_and_cmds(strip_comment(line))
+            for m in def_rx.finditer(cleaned):
+                phrase, abbr = m.group(1).strip(), m.group(2).strip()
+                if abbr in IGNORED_ABBRS or abbr in ("MATH", "CMD"):
+                    continue
+                # 简单首字母合理性过滤：防止 "for example (SMC)" 误捕
+                p_words = [w for w in re.split(r"[\s\-]+", phrase) if w]
+                if len(p_words) < 2:
+                    continue
+                p_inits = "".join(w[0].upper() for w in p_words)
+                a_clean = re.sub(r"[^A-Z]", "", abbr.upper())
+                if len(a_clean) < 2 or p_inits[-1] != a_clean[-1] and not a_clean.startswith(p_inits[0]):
+                    continue
+                # 至少有一半缩写字母按序出现在词首
+                matched_inits = sum(1 for ch in a_clean if ch in p_inits)
+                if matched_inits < max(2, len(a_clean) - 1):
+                    continue
+                if abbr in defs:
+                    defs[abbr][1].append(idx)
+                else:
+                    defs[abbr] = (phrase, [idx])
+
+        # 检查正文重复定义 & 定义后又重复出现全拼
+        for abbr, (phrase, def_lines) in defs.items():
+            if len(def_lines) > 1:
+                raw_hits.append({
+                    "rule_id": f"en_abbr_redefined_{abbr}",
+                    "line": def_lines[1],
+                    "category": "缩写重复定义",
+                    "severity": "WARN",
+                    "match": f"({abbr}) 定义于 {', '.join(f'L{n}' for n in def_lines[:4])}",
+                    "message": f"缩写 ({abbr}) 在正文中被重复定义 {len(def_lines)} 次（摘要除外，正文通常只在首次出现时定义一次）",
+                })
+            first_ln = def_lines[0]
+            # 容忍连字符/空格差异及末尾单复数 s
+            p_pat = r"\b" + r"[\s\-]+".join(re.escape(w) for w in re.split(r"[\s\-]+", phrase) if w) + r"s?\b"
+            rx_full = re.compile(p_pat, re.IGNORECASE)
+            reused_lines: list[int] = []
+            for idx, line in enumerate(lines, 1):
+                if idx <= first_ln or skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
+                    continue
+                cleaned = strip_inline_math_and_cmds(strip_comment(line))
+                for m in rx_full.finditer(cleaned):
+                    # 若紧跟 (ABBR) 则是重复定义，已由上面报出
+                    after = cleaned[m.end():m.end() + 15]
+                    if re.match(rf"\s*\({re.escape(abbr)}\)", after):
+                        continue
+                    reused_lines.append(idx)
+            if reused_lines:
+                sample = ", ".join(f"L{n}" for n in reused_lines[:5])
+                more = f" 等共 {len(reused_lines)} 处" if len(reused_lines) > 5 else f"（共 {len(reused_lines)} 处）"
+                raw_hits.append({
+                    "rule_id": f"en_full_after_abbr_{abbr}",
+                    "line": reused_lines[0],
+                    "category": "缩写后复用全拼",
+                    "severity": "INFO",
+                    "match": f"{phrase} ({abbr}) 定义于 L{first_ln}，后文又见于 {sample}{more}",
+                    "message": f"正文 L{first_ln} 已定义缩写 ({abbr})，后文再次写出全拼「{phrase}」，建议统一使用缩写",
+                })
+    else:
+        # 中文标准定义：「中文全称（English Full Name, ABBR）」或「中文全称（ABBR）」
+        zh_defs: dict[str, tuple[str, list[int]]] = {}
+        zh_def_rx = re.compile(r"([\u4e00-\u9fff]{2,12})[（(](?:[A-Za-z0-9\-\s]+[,，]\s*)?([A-Z][A-Za-z0-9\-]{1,7}s?)[）)]")
+        for idx, line in enumerate(lines, 1):
+            if skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
+                continue
+            cleaned = strip_inline_math_and_cmds(strip_comment(line))
+            for m in zh_def_rx.finditer(cleaned):
+                zh_term, abbr = m.group(1), m.group(2)
+                if abbr in IGNORED_ABBRS or abbr in ("MATH", "CMD"):
+                    continue
+                # 剔除前缀常见动词/介词（如 "提出了" / "采用了" / "针对" / "一种"）
+                zh_term = re.sub(r"^(?:了|一种|针对|考虑|基于|提出|采用|设计|研究|利用|使用|具有|引入|构建|在|为|对|和|与|及|的|是|而|该)", "", zh_term)
+                if len(zh_term) < 3:
+                    continue
+                if abbr in zh_defs:
+                    zh_defs[abbr][1].append(idx)
+                else:
+                    zh_defs[abbr] = (zh_term, [idx])
+
+        for abbr, (zh_term, def_lines) in zh_defs.items():
+            if len(def_lines) > 1:
+                raw_hits.append({
+                    "rule_id": f"zh_abbr_redefined_{abbr}",
+                    "line": def_lines[1],
+                    "category": "缩写重复定义",
+                    "severity": "WARN",
+                    "match": f"{zh_term}({abbr}) 定义于 {', '.join(f'L{n}' for n in def_lines[:4])}",
+                    "message": f"中文正文中缩写 ({abbr}) 被重复定义 {len(def_lines)} 次（摘要除外，建议正文仅在首次出现时定义一次）",
+                })
+            # 检测定义后后文是否再次单独写出同一中文全称（不含紧跟括号定义）
+            first_ln = def_lines[0]
+            reused_lines: list[int] = []
+            for idx, line in enumerate(lines, 1):
+                if idx <= first_ln or skip_mask[idx - 1] or in_abstract(idx) or is_heading_or_caption(line):
+                    continue
+                cleaned = strip_inline_math_and_cmds(strip_comment(line))
+                for m in re.finditer(re.escape(zh_term), cleaned):
+                    after = cleaned[m.end():m.end() + 40]
+                    if re.match(rf"[（(][^）)]*{re.escape(abbr)}[）)]", after):
+                        continue
+                    reused_lines.append(idx)
+            if reused_lines:
+                uniq = sorted(set(reused_lines))
+                sample = ", ".join(f"L{n}" for n in uniq[:5])
+                more = f" 等共 {len(reused_lines)} 处" if len(uniq) > 5 or len(reused_lines) > len(uniq) else f"（共 {len(reused_lines)} 处）"
+                raw_hits.append({
+                    "rule_id": f"zh_full_after_abbr_{abbr}",
+                    "line": uniq[0],
+                    "category": "缩写后复用全拼",
+                    "severity": "INFO",
+                    "match": f"{zh_term}({abbr}) 定义于 L{first_ln}，后文又见于 {sample}{more}",
+                    "message": f"正文 L{first_ln} 已定义缩写 ({abbr})，后文再次写出全称「{zh_term}」，可核对是否统一使用缩写",
+                })
+
+
+def scan_english_form(text: str, lines: list[str], skip_mask: list[bool], raw_hits: list[dict]) -> None:
+    add_regex_hits(lines, EN_DETERMINISTIC_RULES, raw_hits, skip_mask=skip_mask, flags=re.IGNORECASE)
+
+    for idx, line in enumerate(lines, 1):
+        if skip_mask[idx - 1]:
+            continue
+        code = strip_comment(line)
+        if not code.strip():
+            continue
+        cleaned = strip_inline_math_and_cmds(code)
+
+        # 1. 英文模式误用全角中文标点
+        for m in re.finditer(r"[，。；：！？、（）“”‘’]", cleaned):
+            raw_hits.append({
+                "rule_id": "en_fullwidth_punct",
+                "line": idx,
+                "category": "中英文标点",
+                "severity": "WARN",
+                "match": m.group(0),
+                "message": "英文正文中误用了中文全角标点，请改为半角英文标点",
+            })
+
+        # 2. 英文标点前多出空格（如 "results ," / "system ."）
+        for m in re.finditer(r"[A-Za-z0-9\)]\s+([,.;:!?])(?!\d)", cleaned):
+            # 排除 LaTeX 占位符后紧接标点的情况
+            snippet = cleaned[max(0, m.start() - 6):m.end()]
+            if any(tok in snippet for tok in ("MATH", "CMD", "FILE", "IDENT")):
+                continue
+            raw_hits.append({
+                "rule_id": "en_space_before_punct",
+                "line": idx,
+                "category": "标点空格",
+                "severity": "WARN",
+                "match": m.group(0).strip(),
+                "message": "英文标点前不应有空格（如应写 'word,' 而非 'word ,'）",
+            })
+
+        # 3. 英文标点后缺少空格（排除小数、URL、常见缩写如 e.g. / i.e. / Fig. 等）
+        for m in re.finditer(r"(?<![A-Za-z0-9\\])([,;:])([A-Za-z])|([A-Za-z]{2,})([,;:])([A-Za-z])", cleaned):
+            # 第一分支应对 "s ,however" 这种标点前已有空格、标点后又缺空格的情况
+            raw_hits.append({
+                "rule_id": "en_missing_space_after_punct",
+                "line": idx,
+                "category": "标点空格",
+                "severity": "WARN",
+                "match": m.group(0),
+                "message": "英文逗号/分号/冒号后应有一个空格（如应写 'a, b' 而非 'a,b'）",
+            })
+        for m in re.finditer(r"([A-Za-z]{2,})\.([A-Z][a-z])", cleaned):
+            token = m.group(1) + "."
+            if token not in EN_ABBR_EXCEPTIONS and m.group(0) not in ("Ph.D", "U.S", "e.g", "i.e"):
+                raw_hits.append({
+                    "rule_id": "en_missing_space_after_period",
+                    "line": idx,
+                    "category": "标点空格",
+                    "severity": "WARN",
+                    "match": m.group(0),
+                    "message": "英文句号后缺少空格（若非缩写，请改为 'end. Next'）",
+                })
+
+    # 英文摘要纯形式检查与缩写独立性
     m_abs = re.search(r"\\begin\{(?:abstract|eabstract)\}(.*?)\\end\{(?:abstract|eabstract)\}", text, re.DOTALL | re.IGNORECASE)
     if m_abs:
         abs_text = m_abs.group(1)
@@ -135,15 +576,24 @@ def scan_english_form(text: str, lines: list[str], raw_hits: list[dict]) -> None
                 raw_hits.append({"rule_id": f"en_abbr_redef_{ab}", "line": 0, "category": "缩写独立性", "severity": "WARN", "match": ab, "message": f"摘要定义了缩写 ({ab})，但正文未见重新定义：摘要与正文视为独立模块"})
 
 
-def scan_chinese_form(text: str, lines: list[str], raw_hits: list[dict]) -> None:
-    add_regex_hits(lines, ZH_DETERMINISTIC_RULES, raw_hits, flags=0)
+def scan_chinese_form(text: str, lines: list[str], skip_mask: list[bool], raw_hits: list[dict]) -> None:
+    add_regex_hits(lines, ZH_DETERMINISTIC_RULES, raw_hits, skip_mask=skip_mask, flags=0)
 
-    # 中文汉字后误用半角英文标点
+    c_math_sp = c_math_tight = 0
     for idx, line in enumerate(lines, 1):
-        stripped = line.strip()
-        if not stripped or stripped.startswith("%") or stripped.startswith(("\\ckeywords", "\\keywords")):
+        if skip_mask[idx - 1]:
             continue
+        code = strip_comment(line)
+        stripped = code.strip()
+        if not stripped or stripped.startswith(("\\ckeywords", "\\keywords")):
+            continue
+
+        # 1. 统计中文与行内公式 $...$ 间距一致性（只统计，混用才提示）
+        c_math_sp += len(re.findall(r"[\u4e00-\u9fff] +\$|\$ +[\u4e00-\u9fff]", code))
+        c_math_tight += len(re.findall(r"[\u4e00-\u9fff]\$|\$[\u4e00-\u9fff]", code))
+
         cleaned = strip_inline_math_and_cmds(stripped)
+        # 2. 中文汉字后误用半角英文标点
         for m in re.finditer(r"[\u4e00-\u9fff][,;:?!]|[\u4e00-\u9fff]\.(?!\d)", cleaned):
             raw_hits.append({
                 "rule_id": "zh_halfwidth_punct",
@@ -153,8 +603,41 @@ def scan_chinese_form(text: str, lines: list[str], raw_hits: list[dict]) -> None
                 "match": m.group(0),
                 "message": "中文汉字后误用半角英文标点：中文正文应使用全角标点（，。；：？！）",
             })
+        # 3. 中文全角标点前/后误加多余空格（如 "结果 ，"、"提出， 该"）
+        for m in re.finditer(r"[\u4e00-\u9fff]\s+[，。；：！？、]|[，。；：！？、]\s+[\u4e00-\u9fff]", cleaned):
+            raw_hits.append({
+                "rule_id": "zh_space_around_punct",
+                "line": idx,
+                "category": "标点空格",
+                "severity": "INFO",
+                "match": m.group(0),
+                "message": "中文全角标点前后不应有空格",
+            })
+        # 4. 中文正文误用半角英文括号包裹中文内容
+        for m in re.finditer(r"\([\u4e00-\u9fff][^()]{0,30}\)", cleaned):
+            # 排除开头编号 (1) (2)
+            raw_hits.append({
+                "rule_id": "zh_halfwidth_paren",
+                "line": idx,
+                "category": "中文标点",
+                "severity": "INFO",
+                "match": m.group(0)[:30],
+                "message": "中文内容外误用半角括号 '()'，建议使用全角括号 '（）'",
+            })
 
-    # 全文级术语译名混用检查
+    # 中文与行内公式间距混用（若两侧均出现且少数侧占比 >= 10%，提示统一）
+    total_math_adj = c_math_sp + c_math_tight
+    if total_math_adj >= 10 and min(c_math_sp, c_math_tight) >= max(3, int(total_math_adj * 0.1)):
+        raw_hits.append({
+            "rule_id": "zh_math_spacing_mix",
+            "line": 0,
+            "category": "中英公式间距",
+            "severity": "INFO",
+            "match": f"加空格({c_math_sp}) vs 紧贴({c_math_tight})",
+            "message": f"中文与行内公式之间的空格风格混用（加空格 {c_math_sp} 处 vs 紧贴 {c_math_tight} 处），建议全文统一",
+        })
+
+    # 5. 全文级术语译名混用
     term_pairs = [
         ("zh_term_markov", "马尔可夫", "马尔科夫", "同篇混用「马尔可夫」与「马尔科夫」，请全文统一"),
         ("zh_term_lyapunov", "李雅普诺夫", "李亚普诺夫", "同篇混用「李雅普诺夫」与「李亚普诺夫」，请全文统一"),
@@ -164,13 +647,13 @@ def scan_chinese_form(text: str, lines: list[str], raw_hits: list[dict]) -> None
         if c1 > 0 and c2 > 0:
             raw_hits.append({"rule_id": rule_id, "line": 0, "category": "术语统一", "severity": "WARN", "match": f"{t1}({c1}) vs {t2}({c2})", "message": msg})
 
-    # 全文级「等」vs「等人」混用检查
+    # 6. 全文级「等」vs「等人」混用
     c_dengren = len(re.findall(r"[A-Za-z]+\s*等人", text))
     c_deng = len(re.findall(r"[A-Za-z]+\s*等(?!人)(?:提出|研究|设计|采用|针对|考虑|结合|构建|讨论|建立|对|在|于)", text))
     if c_dengren > 0 and c_deng > 0:
         raw_hits.append({"rule_id": "zh_cite_deng_mix", "line": 0, "category": "综述一致", "severity": "INFO", "match": f"等人({c_dengren}) vs 等({c_deng})", "message": "综述中同时出现「X 等人」与「X 等」，建议全文统一"})
 
-    # 中文摘要纯形式检查
+    # 7. 中文摘要纯形式检查
     m_cabs = re.search(r"\\begin\{cabstract\}(.*?)\\end\{cabstract\}", text, re.DOTALL | re.IGNORECASE)
     if m_cabs:
         cabs = m_cabs.group(1)
@@ -223,15 +706,19 @@ def aggregate_findings(raw_hits: list[dict], threshold: int = 3) -> list[dict]:
 def scan_text(text: str, is_latex: bool, lang: str, verbose: bool = False) -> tuple[str, list[dict]]:
     effective_lang = detect_language(text) if lang == "auto" else lang
     lines = text.splitlines()
+    skip_mask = strip_math_envs_mask(lines) if is_latex else [False] * len(lines)
     raw_hits: list[dict] = []
 
     if is_latex:
         add_regex_hits(lines, LATEX_DETERMINISTIC_RULES, raw_hits, flags=re.IGNORECASE)
         scan_latex_structure(lines, raw_hits)
+        scan_ref_and_cite_spacing(lines, skip_mask, raw_hits, effective_lang)
+    scan_case_consistency(lines, skip_mask, raw_hits, effective_lang)
+    scan_full_form_after_abbr(text, lines, skip_mask, raw_hits, effective_lang)
     if effective_lang == "zh":
-        scan_chinese_form(text, lines, raw_hits)
+        scan_chinese_form(text, lines, skip_mask, raw_hits)
     else:
-        scan_english_form(text, lines, raw_hits)
+        scan_english_form(text, lines, skip_mask, raw_hits)
 
     if verbose:
         raw_hits.sort(key=lambda x: (0 if x["severity"] == "WARN" else 1, x["line"], x["category"]))

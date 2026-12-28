@@ -74,6 +74,6 @@ python3 scripts/check_manuscript.py <你的稿件.tex/.md/.txt>
 uv run scripts/check_manuscript.py <你的中文稿件.tex> --lang zh --verbose --output report.json
 ```
 
-脚本刻意聚焦 **A 类确定性形式规则**（中英文标点、硬拼写/硬语法错、术语译名与「等/等人」混用、`\mathrm{diag}` / `--` / `\ldots` / LaTeX 空行拆句与换段、摘要格式与缩写独立性），力求极低误报。
+脚本刻意聚焦 **A 类确定性形式规则**（中英文标点双向误用与标点前后空格、`\ref`/`\eqref`/`\cite` 引用格式与空格一致性、未闭合 `$`、专有名词/缩写/标题大小写一致性、缩写重复定义及定义后复用全拼、术语译名与「等/等人」混用、硬拼写/硬语法错、`\mathrm{diag}` / `--` / `\ldots` / LaTeX 空行拆句与换段、摘要格式与缩写独立性），力求极低误报。
 
 > 提示：凡依赖上下文语义的判断（如 `=` 是定义还是赋值、程度词是否已有量化支撑、公式叙事连贯性、文献流水账、AI 腔、去翻译腔、Remark 价值与推导严谨性）均由 Agent 结合 `references/05_presubmission_checklist.md`（英文）或 `references/07_chinese_writing_standards.md`（中文）完成语义审稿。
