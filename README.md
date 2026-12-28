@@ -66,14 +66,14 @@ cd /你的路径/cao-lab-writing && git pull
 
 ## 单独运行初稿自检脚本
 
-仅依赖 Python 3 标准库（无第三方包），支持自动识别中英文或通过 `--lang` 手动指定：
+仅依赖 Python 3 标准库（无第三方包），支持自动识别中英文，且对同类提示（>3 处）自动聚合防刷屏：
 
 ```bash
 python3 scripts/check_manuscript.py <你的稿件.tex/.md/.txt>
-# 强制指定中文检查并导出 JSON 报告：
-uv run scripts/check_manuscript.py <你的中文稿件.tex> --lang zh --output report.json
+# 强制指定中文、展开全部行号并导出 JSON 报告：
+uv run scripts/check_manuscript.py <你的中文稿件.tex> --lang zh --verbose --output report.json
 ```
 
-脚本会自动检测英文稿的夸张词、AI 腔、语态、冗余连接词、中式搭配、文献流水账、摘要规范与 LaTeX 排版，以及中文稿的英文标点混入、口语/夸张/中文 AI 腔、术语译名混用（「马尔可夫/马尔科夫」「李雅普诺夫/李亚普诺夫」等）、「等/等人」混用、中文摘要规范与数学排版。
+脚本刻意聚焦 **A 类确定性形式规则**（中英文标点、硬拼写/硬语法错、术语译名与「等/等人」混用、`\mathrm{diag}` / `--` / `\ldots` / LaTeX 空行拆句与换段、摘要格式与缩写独立性），力求极低误报。
 
-> 提示：脚本仅做规则初筛，论证逻辑、公式推导严谨性与图表归因仍需结合 `references/05_presubmission_checklist.md`（英文）或 `references/07_chinese_writing_standards.md`（中文）完成审查。
+> 提示：凡依赖上下文语义的判断（如 `=` 是定义还是赋值、程度词是否已有量化支撑、公式叙事连贯性、文献流水账、AI 腔、去翻译腔、Remark 价值与推导严谨性）均由 Agent 结合 `references/05_presubmission_checklist.md`（英文）或 `references/07_chinese_writing_standards.md`（中文）完成语义审稿。
