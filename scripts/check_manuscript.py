@@ -177,6 +177,9 @@ def scan_latex_structure(lines: list[str], raw_hits: list[dict]) -> None:
     skip_mask = strip_math_envs_mask(lines)
 
     for idx, line in enumerate(lines, 1):
+        # 纯注释行（以 % 开头）在 TeX 中不会产生换段 \par，直接跳过并保留此前的空行状态
+        if line.lstrip().startswith("%"):
+            continue
         code = strip_comment(line)
         stripped = code.strip()
         if not stripped:
@@ -804,19 +807,23 @@ def scan_text(
 
 def collect_tex_files(entry: Path) -> list[Path]:
     """递归收集 LaTeX 主文件在 \\begin{document} 之后引入的正文子文件（防循环，跳过导言区）。"""
+    root_dir = entry.resolve().parent
     visited: set[Path] = set()
     ordered: list[Path] = []
     include_rx = re.compile(r"\\(?:input|include|subfile)\{([^}]+)\}")
 
-    def resolve_tex(base_dir: Path, target: str) -> Path | None:
+    def resolve_tex(current_dir: Path, target: str) -> Path | None:
         t = target.strip()
-        cand = (base_dir / t).resolve()
-        if cand.is_file():
-            return cand
-        if not cand.suffix:
-            cand_tex = (base_dir / (t + ".tex")).resolve()
-            if cand_tex.is_file():
-                return cand_tex
+        # TeX 中 \input/\include 默认相对根入口目录解析；未命中时回退到当前子文件目录（兼容 \subfile 等）
+        search_dirs = [root_dir] if current_dir == root_dir else [root_dir, current_dir]
+        for base_dir in search_dirs:
+            cand = (base_dir / t).resolve()
+            if cand.is_file():
+                return cand
+            if not cand.suffix:
+                cand_tex = (base_dir / (t + ".tex")).resolve()
+                if cand_tex.is_file():
+                    return cand_tex
         return None
 
     def walk(path: Path, is_root: bool) -> None:
