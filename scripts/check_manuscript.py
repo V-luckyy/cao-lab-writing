@@ -70,14 +70,15 @@ STYLE_CHECKS_ZH = [
 LATEX_SHARED_CHECKS = [
     (r"(?<!\\mathrm\{)(?<!\\hbox\{)(?<!\\text\{)(?<!\\operatorname\{)\\diag\b|(?<!\\)(?<![A-Za-z])diag\s*\{", "疑似未将 diag 设为正体：请使用 \\mathrm{diag}\\{...\\} 或 \\hbox{diag}\\{...\\}"),
     (r"(?:Figs?\.~?\d+\s*-\s*\d+|\(\d+\)\s*-\s*\(\d+\)|\b(?:eqs?|equations?)\.?~?\(\d+\)\s*-\s*\(\d+\))", "编号范围疑似误用单横线 '-'：LaTeX 中范围连接应使用双横线 '--'"),
-    (r"(?:\b(?:let|denote|define|where)\b[^.\n$;]{0,40}\$[A-Za-z\\][A-Za-z0-9_^{}\\]*\s*=\s*(?!\s*=))", "定义关键词后疑似使用 '=' 而非 '\\triangleq'：请人工核对是新定义（用 \\triangleq）还是赋值（用 =）"),
+    (r"(?<!the\s)(?<!of\s)\b(?:let|denote|define)\b[^.,;:\n$]{0,35}\$[A-Za-z\\][A-Za-z0-9_^{}\\]*\s*=\s*(?!\s*=)", "定义关键词后疑似使用 '=' 而非 '\\triangleq'：请核对是新定义（用 \\triangleq）还是赋值（用 =）"),
 ]
 
 
 def detect_language(text: str) -> str:
-    zh_chars = len(re.findall(r"[\u4e00-\u9fff]", text))
-    en_words = len(re.findall(r"[A-Za-z]{2,}", text))
-    return "zh" if zh_chars >= 60 and zh_chars * 2 >= en_words else "en"
+    plain = re.sub(r"\\[A-Za-z]+", " ", text)
+    zh_chars = len(re.findall(r"[\u4e00-\u9fff]", plain))
+    en_words = len(re.findall(r"[A-Za-z]{2,}", plain))
+    return "zh" if zh_chars >= 6 and zh_chars * 2 >= en_words else "en"
 
 
 def strip_inline_math_and_cmds(line: str) -> str:
@@ -96,11 +97,19 @@ def scan_common_latex(text: str, lines: list[str], findings: list[dict], lang: s
             for m in rx.finditer(line):
                 findings.append({"line": idx, "category": "LaTeX排版", "severity": "INFO", "match": m.group(0)[:80], "message": msg})
 
-    prev_blank = True
+    prev_blank = False
+    prev_nonempty = ""
+    blank_before_eq_lines: list[int] = []
+    blank_breaks_sentence_lines: list[int] = []
+
     for idx, line in enumerate(lines, 1):
         stripped = line.strip()
+        if not stripped:
+            prev_blank = True
+            continue
         if stripped.startswith("%"):
             continue
+
         if re.search(r",\s*\\cdots\s*,", stripped):
             findings.append({
                 "line": idx,
@@ -109,15 +118,46 @@ def scan_common_latex(text: str, lines: list[str], findings: list[dict], lang: s
                 "match": ", \\cdots ,",
                 "message": "逗号分隔序列应使用偏下省略号 \\ldots 而非居中省略号 \\cdots",
             })
-        if prev_blank and re.match(r"^(?:\\begin\{(?:equation|align|gather|eqnarray)\*?\}|\$\$|\$[^$]+\$)", stripped):
-            findings.append({
-                "line": idx,
-                "category": "公式叙事",
-                "severity": "WARN",
-                "match": stripped[:50],
-                "message": "疑似以数学公式或符号直接作为自然段段首：请在公式前添加文字铺垫",
-            })
-        if lang == "zh" and re.search(r"(?:定义|记为|记作|令)[^。\n$;]{0,20}\$[A-Za-z\\][A-Za-z0-9_^{}\\]*\s*=\s*(?!\s*=)", stripped):
+
+        is_display_eq = bool(re.match(r"^(?:\\begin\{(?:equation|align|gather|eqnarray)\*?\}|\$\$)", stripped))
+        is_inline_math_start = bool(re.match(r"^\$[^$]+\$", stripped))
+
+        if is_display_eq or is_inline_math_start:
+            prev_is_end_eq = bool(re.search(r"\\end\{(?:equation|align|gather|eqnarray)\*?\}\s*$", prev_nonempty))
+            prev_is_heading = bool(re.match(r"^\\(?:chapter|section|subsection|subsubsection|paragraph)\b", prev_nonempty))
+
+            if is_display_eq and prev_is_end_eq:
+                findings.append({
+                    "line": idx,
+                    "category": "公式叙事",
+                    "severity": "WARN",
+                    "match": stripped[:50],
+                    "message": "两个行间公式环境之间缺少文字衔接（如「其中，」或推导说明）",
+                })
+            elif prev_is_heading:
+                findings.append({
+                    "line": idx,
+                    "category": "公式叙事",
+                    "severity": "WARN",
+                    "match": stripped[:50],
+                    "message": "标题后直接出现数学公式/符号，缺少文字铺垫",
+                })
+            elif prev_blank and is_inline_math_start:
+                if prev_nonempty.endswith(("，", ",", "、", "：", ":")):
+                    blank_breaks_sentence_lines.append(idx)
+                else:
+                    findings.append({
+                        "line": idx,
+                        "category": "公式叙事",
+                        "severity": "WARN",
+                        "match": stripped[:50],
+                        "message": "新自然段直接以数学符号开头：请改用文字引导（若属前式续接，请删去空行并加「其中，」）",
+                    })
+            elif prev_blank and is_display_eq:
+                blank_before_eq_lines.append(idx)
+
+        # 中文定义词检查：排除“由/根据/按……的定义”回指，且不跨越逗号/句号/分号/冒号
+        if lang == "zh" and re.search(r"(?<![的])(?:定义|记为|记作|令)[^，。；：,:;\n$]{0,20}\$[A-Za-z\\][A-Za-z0-9_^{}\\]*\s*=\s*(?!\s*=)", stripped):
             findings.append({
                 "line": idx,
                 "category": "LaTeX排版",
@@ -125,7 +165,33 @@ def scan_common_latex(text: str, lines: list[str], findings: list[dict], lang: s
                 "match": stripped[:60],
                 "message": "中文定义关键词后疑似使用 '=' 而非 '\\triangleq'：请核对是新定义（用 \\triangleq）还是赋值（用 =）",
             })
-        prev_blank = (stripped == "")
+
+        prev_blank = False
+        prev_nonempty = stripped
+
+    if blank_breaks_sentence_lines:
+        sample = ", ".join(f"L{n}" for n in blank_breaks_sentence_lines[:8])
+        more = f" 等共 {len(blank_breaks_sentence_lines)} 处" if len(blank_breaks_sentence_lines) > 8 else ""
+        findings.append({
+            "line": blank_breaks_sentence_lines[0],
+            "category": "LaTeX排版",
+            "severity": "WARN",
+            "match": f"{sample}{more}",
+            "message": "逗号/冒号后存在多余空行再接行内公式，LaTeX 会将半句话硬拆为两个自然段并产生首行缩进",
+        })
+
+    if blank_before_eq_lines:
+        sample = ", ".join(f"L{n}" for n in blank_before_eq_lines[:8])
+        more = f" 等共 {len(blank_before_eq_lines)} 处" if len(blank_before_eq_lines) > 8 else ""
+        findings.append({
+            "line": blank_before_eq_lines[0],
+            "category": "LaTeX排版",
+            "severity": "INFO",
+            "match": f"{sample}{more}",
+            "message": "引导文字与行间公式之间存在空行（共 "
+            + str(len(blank_before_eq_lines))
+            + " 处）：LaTeX 会按换段处理，可能增大公式上方间距或导致分页时公式被孤立至页首；建议删去空行（可用 % 注释分隔）",
+        })
 
 
 def scan_english(text: str, lines: list[str], is_latex: bool, findings: list[dict]) -> None:
