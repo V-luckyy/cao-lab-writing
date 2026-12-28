@@ -1,6 +1,17 @@
 # cao-lab-writing
 
-课题组（控制科学与工程方向）科研训练与英文论文写作 Agent Skill，覆盖文献检索与方向建立、控制领域工程化论文精读、顶刊写作规范（IEEE TAC / Automatica / IEEE Transactions）与初稿提交前自动化自查。
+课题组（控制科学与工程方向）科研训练与中英文论文写作 Agent Skill，覆盖文献检索与方向建立、控制领域工程化论文精读、英文顶刊写作规范（IEEE TAC / Automatica / IEEE Transactions）、中文控制期刊与硕士学位论文规范，以及初稿提交前自动化自查。
+
+## 一键安装（发给你的 AI Agent 即可自动安装）
+
+直接复制下面整段话发给你的 AI Agent（Antigravity / Codex / Claude Code 等），它会帮你自动克隆并配置好：
+
+```text
+请帮我安装课题组技能 cao-lab-writing，步骤如下：
+1. 将公开仓库 https://github.com/V-luckyy/cao-lab-writing.git 克隆到合适位置（如 ~/skills/cao-lab-writing；如果目录已存在且是该仓库，则执行 git pull 更新，不要覆盖或删除其他无关文件）。
+2. 自动检测我当前使用的工具（Antigravity: ~/.gemini/skills/、Codex: ~/.codex/skills/、Claude Code: ~/.claude/skills/；若不确定，先问我安装到哪个工具），将 cao-lab-writing 链接（Linux/macOS 用软链接 ln -s，Windows 用目录联接或复制）到对应的 skills 目录下（目标已存在时先提示我，不要直接删除）。
+3. 核验目标目录中已存在 SKILL.md、references/（01–07）和 scripts/check_manuscript.py，并告诉我安装路径以及后续如何更新。
+```
 
 ## 目录结构
 
@@ -19,9 +30,9 @@ cao-lab-writing/
     └── check_manuscript.py                # 纯 Python 标准库中英文初稿静态自检脚本
 ```
 
-## 快速安装（组内成员）
+## 手动安装
 
-> 本仓库为私有仓库，首次拉取前请联系管理员添加你的 GitHub 账号为 Collaborator，并确保已登录 GitHub（SSH 或 `gh auth login`）。
+本仓库为公开仓库，可直接克隆使用：
 
 ```bash
 # 克隆仓库
