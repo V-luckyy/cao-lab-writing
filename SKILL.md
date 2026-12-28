@@ -1,9 +1,10 @@
 ---
 name: cao-lab-writing
 description: >
-  控制科学与工程课题组（Markov 跳变系统、滑模控制、采样/事件触发、网络攻击与调度协议方向）的科研与英文论文写作技能。
+  控制科学与工程课题组（Markov 跳变系统、滑模控制、采样/事件触发、网络攻击与调度协议方向）的科研与中英文论文写作技能。
   供 Agent 直接协助课题组研究生完成：文献检索与研究方向确立、工程化环环相扣精读控制论文与挖掘 Research Gap、
-  按课题组顶刊（IEEE TAC / Automatica / IEEE Transactions）标准起草/修改英文论文，以及提交导师审阅前的自动化与语义全面自检。
+  按课题组顶刊（IEEE TAC / Automatica / IEEE Transactions）标准起草/修改英文论文，按中文控制期刊与硕士学位论文规范撰写/修改中文论文，
+  以及提交导师审阅前的自动化与语义全面自检。
 ---
 
 # 课题组科研与论文写作助手 (`cao-lab-writing`)
@@ -34,9 +35,10 @@ description: >
 | :--- | :--- | :--- |
 | 拿到一个新方向，需要查文献、找综述/种子论文、搭研究地图、确立选题 | `references/01_search_and_direction.md` | 可联动 `literature-search-openalex` 检索文献与引用链、`paper-finder` 下载合法全文 |
 | 丢来一篇控制领域论文（PDF/文本），要求带读、讲懂、写文献卡、做多篇对比或找 Research Gap | `references/02_paper_reading_and_gap.md` | 严格执行**分站式、零前置、禁比喻的环环相扣工程性解读** |
-| 撰写或修改论文各章节（Abstract / Intro / Notation / Assumptions / Remark / Theorem / Proof / Simulation / Conclusion）与数学/LaTeX 规范 | `references/03_writing_standards.md` | 涉及英文结构与词汇替换时同步参考 `references/06_english_writing_ref.md` |
-| 对齐课题组在 IEEE TAC / Automatica / IEEE Transactions 的真实写作风格与句型模板 | `references/04_lab_top_journal_style.md` | 起草或润色英文段落时作为风格基准 |
-| 提交导师审阅前检查初稿、挑刺、消除低级错误与 AI 腔 | `references/05_presubmission_checklist.md` | 先运行 `uv run scripts/check_manuscript.py <稿件路径>`，再做五维语义审查 |
+| 撰写或修改**英文论文**各章节（Abstract / Intro / Notation / Assumptions / Remark / Theorem / Proof / Simulation / Conclusion）与数学/LaTeX 规范 | `references/03_writing_standards.md` | 涉及英文结构与词汇替换时同步参考 `references/06_english_writing_ref.md` |
+| 对齐课题组在 IEEE TAC / Automatica / IEEE Transactions 的真实**英文**写作风格与句型模板 | `references/04_lab_top_journal_style.md` | 起草或润色英文段落时作为风格基准 |
+| 撰写或修改**中文论文**（中文控制期刊论文或中文硕士学位论文） | `references/07_chinese_writing_standards.md` | 按稿件类型套用中文通用规范 + 期刊/学位论文专属差异，**不把英文语法规则直译套用到中文** |
+| 提交导师审阅前检查初稿、挑刺、消除低级错误与 AI 腔（中英文均支持） | 英文稿加载 `references/05_presubmission_checklist.md`；中文稿加载 `references/07_chinese_writing_standards.md` 第三部分 | 先运行 `uv run scripts/check_manuscript.py <稿件路径>`（自动识别中/英文），再做五维语义审查 |
 
 ---
 
@@ -60,7 +62,7 @@ description: >
 收到 `.tex` / `.md` / `.txt` 稿件时，先运行内置纯标准库自检脚本：
 
 ```bash
-uv run scripts/check_manuscript.py <稿件路径> [--output report.json]
+uv run scripts/check_manuscript.py <稿件路径> [--lang auto|en|zh] [--output report.json]
 ```
 
-脚本自动拦截夸张词、空泛 AI 腔、语态/冗余连接词、文献流水账模式、`\mathrm{diag}` 与 `\triangleq` / 省略号 / 范围短横线等 LaTeX 排版风险、摘要与正文缩写独立性问题及参考文献数量提示；脚本不能替代逻辑、推导与图表归因审查，运行后必须结合 `references/05_presubmission_checklist.md` 完成人工级审稿反馈。
+脚本默认自动识别中英文稿件：英文稿自动拦截夸张词、空泛 AI 腔、语态/冗余连接词、文献流水账、LaTeX 排版与摘要规范；中文稿自动拦截中文正文混用英文标点、口语/夸张/AI 腔、术语译名与「等/等人」混用、中文摘要夹带公式/引文及 LaTeX 数学排版风险。运行后必须结合对应语言的五维自查清单完成人工级审稿反馈。
