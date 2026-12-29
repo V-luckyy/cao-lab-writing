@@ -10,7 +10,7 @@
 请帮我安装课题组技能 cao-lab-writing，步骤如下：
 1. 将公开仓库 https://github.com/V-luckyy/cao-lab-writing.git 克隆到合适位置（如 ~/skills/cao-lab-writing；如果目录已存在且是该仓库，则执行 git pull 更新，不要覆盖或删除其他无关文件）。
 2. 自动检测我当前使用的工具（Antigravity: ~/.gemini/skills/、Codex: ~/.codex/skills/、Claude Code: ~/.claude/skills/；若不确定，先问我安装到哪个工具），将 cao-lab-writing 链接（Linux/macOS 用软链接 ln -s，Windows 用目录联接或复制）到对应的 skills 目录下（目标已存在时先提示我，不要直接删除）。
-3. 核验目标目录中已存在 SKILL.md、references/（01–07）和 scripts/check_manuscript.py，并告诉我安装路径以及后续如何更新。
+3. 核验目标目录中已存在 SKILL.md、references/（01–08）和 scripts/check_manuscript.py，并告诉我安装路径以及后续如何更新。
 ```
 
 ## 目录结构
@@ -25,7 +25,8 @@ cao-lab-writing/
 │   ├── 04_lab_top_journal_style.md        # 顶刊真实写作风格与高复用句式范式
 │   ├── 05_presubmission_checklist.md      # 英文初稿提交导师前五维自查与 Agent 审稿流程
 │   ├── 06_english_writing_ref.md          # 通用科技英文结构与高频动词参考
-│   └── 07_chinese_writing_standards.md    # 中文论文（控制期刊 & 硕士学位论文）规范、差异与自查
+│   ├── 07_chinese_writing_standards.md    # 中文论文（控制期刊 & 硕士学位论文）规范、差异与自查
+│   └── 08_zh_to_en_translation.md         # 中文初稿转课题组顶刊英文翻译规范（术语锁定、句法重构与语义保真）
 └── scripts/
     └── check_manuscript.py                # 纯 Python 标准库中英文初稿静态自检脚本
 ```
@@ -63,6 +64,7 @@ cd /你的路径/cao-lab-writing && git pull
 - **工程化精读论文**：「用 `cao-lab-writing` 带我读这篇论文 `<PDF 路径>`，不要用比喻，按工程逻辑一步步讲。」
 - **初稿自查 / 改稿（英文）**：「用 `cao-lab-writing` 检查一下我的 `main.tex` 初稿，先跑自检脚本再像审稿人一样给修改建议和改写句子。」
 - **初稿自查 / 改稿（中文期刊或硕士学位论文）**：「用 `cao-lab-writing` 按中文硕士学位论文规范检查我的 `chap01.tex`，重点帮我去掉翻译腔、统一术语并查标点与公式格式。」
+- **中文初稿转英文投稿**：「用 `cao-lab-writing` 把这段中文初稿翻译成符合课题组顶刊风格的英文，注意专业术语全篇统一、按英文学术句式地道重构且不改变原意与实验边界。」
 
 ## 单独运行初稿自检脚本
 

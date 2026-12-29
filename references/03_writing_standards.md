@@ -122,6 +122,7 @@
   3. **Interpretation（归因分析）**：从控制机制解释现象原因（例如抖振源于滑模切换项，攻击概率升高导致误差界与抖振增大）；
   4. **Theoretical Connection（理论呼应）**：明确对照前文定理给定的理论界或稳定性结论，证实理论与仿真一致。
 - 严禁只用一句 `"From Fig. X, the proposed method is effective."` 敷衍收尾。
+- **仿真表述保真与反例保留**：严格区分仿真数值观察与理论数学证明，不在实验分析中使用具有严格证明意味的绝对保证措辞，也不得将特定实验次数或限定工况泛化为无边界的全称断言；对比分析须明确交代比较对象、评价指标与适用范围，当存在不支持原判断的反例工况时必须如实保留，并结合参数与实验设置分析性能反转原因。
 
 ---
 
@@ -159,10 +160,11 @@
 - **禁用无证据夸张情感词**：严禁使用 `very excellent`、`perfectly solves`、`completely novel`、`very novel`、`significantly improves`（无量化数据支撑时）；`novel` 可以使用，但**严禁加程度副词修饰**；副词不作转折连词使用。
 - **句式平衡**：将嵌套过深、逻辑跳跃的中式长难句拆分为 2–3 个逻辑清晰的分句，但也要避免全篇都是零碎的主谓宾短句导致行文松散；严禁 `Because ..., therefore ...`、`Although ..., but ...` 等冗余连接词。
 - **精准使用逻辑连接词**：先确定两句逻辑关系再选词——递进 `moreover` / `furthermore`，转折 `however`，因果 `therefore` / `accordingly`，让步 `although`，对比 `in contrast`，总结 `thus`。
-- **AI 润色三条红线**：
+- **AI 润色与翻译四条红线**：
   1. 严禁添加原文没有的技术事实、数据或假设；
   2. 严禁擅自拔高结论强度和创新程度；
-  3. 严禁堆砌无信息增量的空泛 AI 腔（如 `In the ever-evolving landscape of...`、`It is of paramount importance to...`、`This groundbreaking work...`、`It is worth emphasizing that...`、`This paves the way for...`）。
+  3. 严禁以追求语言流畅或地道为代价稀释原文的限定条件、泛化适用范围，或用缺乏针对性的通用套话替代具体技术与实验表述（在引言大段客观综述与仿真分析中尤须核查）；
+  4. 严禁堆砌无信息增量的空泛 AI 腔（如 `In the ever-evolving landscape of...`、`It is of paramount importance to...`、`This groundbreaking work...`、`It is worth emphasizing that...`、`This paves the way for...`）。
 
 ---
 

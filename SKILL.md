@@ -3,7 +3,7 @@ name: cao-lab-writing
 description: >
   控制科学与工程课题组（Markov 跳变系统、滑模控制、采样/事件触发、网络攻击与调度协议方向）的科研与中英文论文写作技能。
   供 Agent 直接协助课题组研究生完成：文献检索与研究方向确立、工程化环环相扣精读控制论文与挖掘 Research Gap、
-  按课题组顶刊（IEEE TAC / Automatica / IEEE Transactions）标准起草/修改英文论文，按中文控制期刊与硕士学位论文规范撰写/修改中文论文，
+  按课题组顶刊（IEEE TAC / Automatica / IEEE Transactions）标准起草/修改英文论文，将中文初稿准确地道地翻译为课题组顶刊风格英文，按中文控制期刊与硕士学位论文规范撰写/修改中文论文，
   以及提交导师审阅前的自动化与语义全面自检。
 ---
 
@@ -38,6 +38,7 @@ description: >
 | 撰写或修改**英文论文**各章节（Abstract / Intro / Notation / Assumptions / Remark / Theorem / Proof / Simulation / Conclusion）与数学/LaTeX 规范 | `references/03_writing_standards.md` | 涉及英文结构与词汇替换时同步参考 `references/06_english_writing_ref.md` |
 | 对齐课题组在 IEEE TAC / Automatica / IEEE Transactions 的真实**英文**写作风格与句型模板 | `references/04_lab_top_journal_style.md` | 起草或润色英文段落时作为风格基准 |
 | 撰写或修改**中文论文**（中文控制期刊论文或中文硕士学位论文） | `references/07_chinese_writing_standards.md` | 按稿件类型套用中文通用规范 + 期刊/学位论文专属差异，**不把英文语法规则直译套用到中文** |
+| 将**中文初稿或段落翻译为英文**（对齐课题组顶刊风格） | `references/08_zh_to_en_translation.md` | 锁定专业固定术语全篇唯一，按语义单元地道重构句法并保真边界；联动 `03`、`04` 对齐时态语态，译完可跑 `check_manuscript.py` |
 | 提交导师审阅前检查初稿、挑刺、消除低级错误与 AI 腔（中英文均支持） | 英文稿加载 `references/05_presubmission_checklist.md`；中文稿加载 `references/07_chinese_writing_standards.md` 第三部分 | 先运行 `uv run scripts/check_manuscript.py <稿件路径>`（自动识别中/英文），再做五维语义审查 |
 
 ---
@@ -51,9 +52,9 @@ description: >
 5. **公式融入叙事，禁止段首放公式/符号**：公式前必须有文字铺垫，公式后用 `where` 只解释首次出现的新符号及其维数和范围（已解释符号不赘述），公式作为句子一部分须带正确标点。
 6. **数学符号与 LaTeX 硬规范**：全文同一符号唯一含义；区分上下标计数（如 $i$ 上标计数、$j$ 下标计数）；跨段重现上下标时重新定义范围；`let / denote / define / with / where` 引入新定义用 `\triangleq`，赋值用 `=`；对角矩阵用正体 `\mathrm{diag}\{\cdot\}`；逗号分隔序列用偏下省略号 `\ldots`，空格/矩阵/运算用居中省略号 `\cdots`；连字符 `-`、范围 `--`、破折号 `---`。
 7. **假设极致精简**：默认常识直接写入正文句子，**不单独列 Assumption 模块**；仅当影响推导或定理定位时才单列假设，并交代其用途与局限。
-8. **实验分析走完四步**：`Observation（现象）→ Quantification（具体数据/幅度）→ Interpretation（机理归因）→ Theoretical Connection（呼应前文理论界）`，禁止只写一句 `"is effective"`。
+8. **实验分析走完四步**：`Observation（现象）→ Quantification（具体数据/幅度）→ Interpretation（机理归因）→ Theoretical Connection（呼应前文理论界）`，禁止只写一句 `"is effective"`；严格区分仿真数值观察与理论数学证明，明确交代比较对象、评价指标与实验范围，不得泛化结论或遗漏不支持原判断的反例工况。
 9. **时态统一、语态自然、表达克制**：全文基调一般现在时；文献综述全用现在完成时或全用一般过去时（禁止混用）；Conclusion 统一现在完成时或一般现在时/过去时；禁用第一人称单数 `I`；`We` 用于 `derive / obtain / compare / consider / design` 等动作，**分析类表述不用 `We analyze`**；禁用无量化证据的夸张词（`very excellent`, `perfectly solves`, `completely novel`, `significantly improves`），`novel` 不加程度副词；声称 `less conservative` 须附条件、可行域或对比证据。
-10. **缩写独立、摘要纯文本与 AI 边界**：摘要应为纯文本（不放公式/引文号/图表号）、统一第三人称，摘要内仅在缩写出现 ≥2 次时定义；摘要与正文视为独立模块，无论摘要是否定义，正文首次出现必须重新定义缩写；辅助润色严禁添加原文没有的技术事实、严禁擅自拔高结论强度、严禁堆砌空泛 AI 腔（如 `In the ever-evolving landscape of...`、`It is of paramount importance to...`、`This groundbreaking work...`）。
+10. **缩写独立、摘要纯文本与 AI 边界**：摘要应为纯文本（不放公式/引文号/图表号）、统一第三人称，摘要内仅在缩写出现 ≥2 次时定义；摘要与正文视为独立模块，无论摘要是否定义，正文首次出现必须重新定义缩写；辅助润色与翻译严禁添加原文没有的技术事实、严禁擅自拔高结论强度、严禁以流畅为代价稀释原文限定条件或用无针对性套话替代具体技术表述、严禁堆砌空泛 AI 腔（如 `In the ever-evolving landscape of...`、`It is of paramount importance to...`、`This groundbreaking work...`）。
 
 ---
 
